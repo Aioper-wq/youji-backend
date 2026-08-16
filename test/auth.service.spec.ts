@@ -22,6 +22,7 @@ const createUser = (overrides: Partial<User> = {}): User => ({
   updatedAt: new Date('2026-08-15T00:00:00.000Z'),
   lastLoginAt: null,
   ...overrides,
+  deletedAt: overrides.deletedAt ?? null,
 });
 
 describe('AuthService', () => {

@@ -13,6 +13,7 @@ export interface UserProfileResponse {
   signature: string | null;
   current_family_id: string | null;
   created_at: Date;
+  updated_at: Date;
   last_login_at: Date | null;
 }
 
@@ -31,6 +32,11 @@ export class UsersService {
   }
 
   async updateCurrentUser(userId: string, dto: UpdateProfileDto): Promise<UserProfileResponse> {
+    const currentUser = await this.userRepository.findById(userId);
+    if (!currentUser) {
+      throw new NotFoundException('用户不存在');
+    }
+
     const data = {
       ...(dto.avatar !== undefined ? { avatar: dto.avatar || null } : {}),
       ...(dto.nickname !== undefined ? { nickname: dto.nickname } : {}),
@@ -59,6 +65,7 @@ export class UsersService {
       signature: user.signature,
       current_family_id: user.currentFamilyId,
       created_at: user.createdAt,
+      updated_at: user.updatedAt,
       last_login_at: user.lastLoginAt,
     };
   }

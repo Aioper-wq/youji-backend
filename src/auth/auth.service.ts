@@ -174,7 +174,7 @@ export class AuthService {
   }
 
   private ensureUserIsActive(user: User): void {
-    if (user.status !== UserStatus.ACTIVE) {
+    if (user.status !== UserStatus.ACTIVE || user.deletedAt) {
       throw new ForbiddenException('账号当前不可登录');
     }
   }

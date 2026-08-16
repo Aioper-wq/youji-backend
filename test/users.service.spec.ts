@@ -18,6 +18,7 @@ const user: User = {
   createdAt: new Date('2026-08-15T00:00:00.000Z'),
   updatedAt: new Date('2026-08-15T00:00:00.000Z'),
   lastLoginAt: null,
+  deletedAt: null,
 };
 
 describe('UsersService', () => {
@@ -44,6 +45,7 @@ describe('UsersService', () => {
       signature: user.signature,
       current_family_id: null,
       created_at: user.createdAt,
+      updated_at: user.updatedAt,
       last_login_at: null,
     });
   });

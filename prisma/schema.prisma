@@ -59,12 +59,14 @@ model User {
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   lastLoginAt     DateTime?       @map("last_login_at") @db.Timestamptz(6)
+  deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz(6)
 
   ownedFamilies Family[]        @relation("FamilyOwner")
   memberships   FamilyMember[]  @relation("FamilyMemberUser")
   explorers     ExplorerProfile[] @relation("ExplorerProfileUser")
   currentFamily Family?         @relation("CurrentFamily", fields: [currentFamilyId], references: [id], onDelete: SetNull)
 
+  @@index([status, deletedAt])
   @@map("users")
 }
 
@@ -76,6 +78,7 @@ model Family {
   status      FamilyStatus @default(ACTIVE)
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(6)
 
   owner        User              @relation("FamilyOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   members      FamilyMember[]
@@ -83,6 +86,7 @@ model Family {
   currentUsers User[]            @relation("CurrentFamily")
 
   @@index([ownerUserId])
+  @@index([status, deletedAt])
   @@map("families")
 }
 
@@ -95,12 +99,14 @@ model FamilyMember {
   joinedAt   DateTime           @default(now()) @map("joined_at") @db.Timestamptz(6)
   createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt  DateTime?          @map("deleted_at") @db.Timestamptz(6)
 
   family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
   user   User   @relation("FamilyMemberUser", fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([familyId, userId])
-  @@index([userId, status])
+  @@index([userId, status, deletedAt])
+  @@index([familyId, status, deletedAt])
   @@map("family_members")
 }
 
@@ -115,11 +121,12 @@ model ExplorerProfile {
   status      ExplorerStatus @default(ACTIVE)
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz(6)
 
   user   User    @relation("ExplorerProfileUser", fields: [userId], references: [id], onDelete: Cascade)
   family Family? @relation(fields: [familyId], references: [id], onDelete: SetNull)
 
-  @@index([userId, status])
-  @@index([familyId, status])
+  @@index([userId, status, deletedAt])
+  @@index([familyId, status, deletedAt])
   @@map("explorer_profiles")
 }

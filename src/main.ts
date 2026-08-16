@@ -1,6 +1,7 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -34,9 +35,25 @@ async function bootstrap(): Promise<void> {
   app.useGlobalInterceptors(new LoggingInterceptor(), new ResponseInterceptor());
   app.useGlobalFilters(new HttpExceptionFilter());
 
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('游记 API')
+    .setDescription('游记 App 第一阶段：身份、账户、家庭与探索者档案接口。')
+    .setVersion('v1')
+    .addBearerAuth({
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT',
+    })
+    .build();
+  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('docs', app, swaggerDocument, {
+    useGlobalPrefix: true,
+  });
+
   const port = configService.getOrThrow<number>('PORT');
   await app.listen(port);
   logger.log(`游记 API 已启动，监听端口 ${port}`);
+  logger.log(`Swagger 文档：/${configService.getOrThrow<string>('API_PREFIX')}/docs`);
 }
 
 void bootstrap();

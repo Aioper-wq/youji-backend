@@ -6,6 +6,8 @@ import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
 import { RequestContextMiddleware } from './common/logger/request-context.middleware';
 import { envValidationSchema } from './config/env.validation';
+import { ExplorersModule } from './explorers/explorers.module';
+import { FamiliesModule } from './families/families.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { UsersModule } from './users/users.module';
@@ -36,6 +38,8 @@ import { UsersModule } from './users/users.module';
     RedisModule,
     UsersModule,
     AuthModule,
+    FamiliesModule,
+    ExplorersModule,
   ],
   controllers: [AppController],
 })

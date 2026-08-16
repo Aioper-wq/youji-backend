@@ -39,12 +39,15 @@ npm run start:dev
 
 本地接口前缀：`http://localhost:3000/api/v1`。
 
+启动服务后，可在 `http://localhost:3000/api/v1/docs` 打开 Swagger 接口文档；受保护接口使用登录返回的 Access Token 进行 Bearer 认证。
+
 ### 3. 代码校验
 
 每次提交前执行：
 
 ```bash
 npm run typecheck
+npm run build
 npm run lint
 npm run format:check
 npm test

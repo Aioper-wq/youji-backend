@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 
 import type { RequestWithContext } from '../../common/interfaces/request-with-context.interface';
 import { RedisService } from '../../redis/redis.service';
+import { UserRepository } from '../../users/repositories/user.repository';
 import type { TokenPayload } from '../interfaces/token-payload.interface';
 
 @Injectable()
@@ -12,6 +13,7 @@ export class AccessTokenGuard implements CanActivate {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
+    private readonly userRepository: UserRepository,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -32,6 +34,11 @@ export class AccessTokenGuard implements CanActivate {
       const sessionOwnerId = await this.redisService.client.get(this.sessionKey(payload.sid));
       if (sessionOwnerId !== payload.sub) {
         throw new UnauthorizedException('登录状态已失效');
+      }
+
+      const user = await this.userRepository.findById(payload.sub);
+      if (!user || user.status !== 'ACTIVE') {
+        throw new UnauthorizedException('账号当前不可用');
       }
 
       request.user = {

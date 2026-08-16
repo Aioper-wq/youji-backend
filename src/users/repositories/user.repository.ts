@@ -8,16 +8,21 @@ export class UserRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   findById(id: string): Promise<User | null> {
-    return this.prisma.user.findUnique({ where: { id } });
+    return this.prisma.user.findFirst({ where: { id, deletedAt: null } });
   }
 
   findByUserId(userId: string): Promise<User | null> {
     return this.prisma.user.findUnique({ where: { userId } });
   }
 
+  findActiveByUserId(userId: string): Promise<User | null> {
+    return this.prisma.user.findFirst({ where: { userId, deletedAt: null } });
+  }
+
   findByAccount(account: string): Promise<User | null> {
     return this.prisma.user.findFirst({
       where: {
+        deletedAt: null,
         OR: [{ phone: account }, { email: account.toLowerCase() }],
       },
     });

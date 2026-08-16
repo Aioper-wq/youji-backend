@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
 
 import type { RequestWithContext } from '../interfaces/request-with-context.interface';
@@ -24,10 +25,15 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const response = httpContext.getResponse<Response>();
     const request = httpContext.getRequest<RequestWithContext>();
     const isHttpException = exception instanceof HttpException;
-    const status = isHttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+    const isPrismaKnownError = exception instanceof Prisma.PrismaClientKnownRequestError;
+    const status = isHttpException
+      ? exception.getStatus()
+      : this.getPrismaStatus(exception, isPrismaKnownError);
     const body = isHttpException ? exception.getResponse() : undefined;
     const exceptionBody = typeof body === 'object' && body !== null ? (body as ExceptionBody) : {};
-    const message = this.getMessage(body, status);
+    const message = isPrismaKnownError
+      ? this.getPrismaMessage(exception)
+      : this.getMessage(body, status);
     const code = exceptionBody.code ?? this.getBusinessCode(status);
 
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
@@ -82,5 +88,34 @@ export class HttpExceptionFilter implements ExceptionFilter {
     };
 
     return codes[status] ?? 50000;
+  }
+
+  private getPrismaStatus(exception: unknown, isPrismaKnownError: boolean): number {
+    if (!isPrismaKnownError) {
+      return HttpStatus.INTERNAL_SERVER_ERROR;
+    }
+
+    const prismaError = exception as Prisma.PrismaClientKnownRequestError;
+    if (prismaError.code === 'P2002') {
+      return HttpStatus.CONFLICT;
+    }
+
+    if (prismaError.code === 'P2025') {
+      return HttpStatus.NOT_FOUND;
+    }
+
+    return HttpStatus.INTERNAL_SERVER_ERROR;
+  }
+
+  private getPrismaMessage(exception: Prisma.PrismaClientKnownRequestError): string {
+    if (exception.code === 'P2002') {
+      return '数据已存在，不能重复创建';
+    }
+
+    if (exception.code === 'P2025') {
+      return '请求的数据不存在或已失效';
+    }
+
+    return '数据库操作失败';
   }
 }
