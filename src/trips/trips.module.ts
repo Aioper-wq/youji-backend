@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 
 import { AccessTokenGuard } from '../auth/guards/access-token.guard';
+import { CompletionModule } from '../completion/completion.module';
 import { ExplorersModule } from '../explorers/explorers.module';
 import { FamiliesModule } from '../families/families.module';
 import { TasksModule } from '../tasks/tasks.module';
@@ -11,7 +12,14 @@ import { TripsController } from './trips.controller';
 import { TripsService } from './trips.service';
 
 @Module({
-  imports: [TasksModule, ExplorersModule, FamiliesModule, UsersModule, JwtModule.register({})],
+  imports: [
+    TasksModule,
+    ExplorersModule,
+    FamiliesModule,
+    UsersModule,
+    CompletionModule,
+    JwtModule.register({}),
+  ],
   controllers: [TripsController],
   providers: [TripsService, TripRepository, AccessTokenGuard],
 })

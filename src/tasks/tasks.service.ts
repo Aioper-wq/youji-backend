@@ -30,6 +30,7 @@ export interface TaskResponse {
   reservation_info: string | null;
   status: TaskDetail['status'];
   questions: Array<{
+    task_question_id: string;
     question: string;
     description: string | null;
     question_type: TaskDetail['questions'][number]['questionType'];
@@ -224,6 +225,7 @@ export class TasksService {
       reservation_info: task.reservationInfo,
       status: task.status,
       questions: task.questions.map((question) => ({
+        task_question_id: question.id,
         question: question.question,
         description: question.description,
         question_type: question.questionType,

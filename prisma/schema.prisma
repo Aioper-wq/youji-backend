@@ -132,6 +132,44 @@ enum TripTaskEventType {
   COMPLETE
 }
 
+enum RecordMediaType {
+  IMAGE
+  VIDEO
+  AUDIO
+}
+
+enum TicketStyle {
+  DEFAULT
+  MUSEUM
+  SCIENCE
+  CULTURE
+  NATURE
+  MOUNTAIN
+  CITY
+  TRAVEL
+  READING
+  EVENT
+}
+
+enum BadgeRarity {
+  COMMON
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+enum BadgeStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum BadgeRuleType {
+  TICKET_COUNT
+  CATEGORY_COUNT
+  UNIQUE_PLACE_COUNT
+  SERIES_COMPLETE
+}
+
 model User {
   id              String          @id @default(uuid()) @db.Uuid
   userId          String          @unique @map("user_id") @db.VarChar(32)
@@ -156,6 +194,14 @@ model User {
   tripTasks         TripTask[]        @relation("TripTaskUser")
   createdTripTasks  TripTask[]        @relation("TripTaskCreator")
   tripTaskEvents    TripTaskEvent[]   @relation("TripTaskEventOperator")
+  records           Record[]          @relation("RecordUser")
+  createdRecords    Record[]          @relation("RecordCreator")
+  recordNotes       RecordNote[]      @relation("RecordNoteAuthor")
+  uploadedMedia     RecordMedia[]     @relation("RecordMediaUploader")
+  tickets           TicketStub[]      @relation("TicketUser")
+  ticketFolder      TicketFolder?
+  seriesProgresses  SeriesProgress[]
+  userBadges        UserBadge[]
 
   @@index([status, deletedAt])
   @@map("users")
@@ -176,6 +222,8 @@ model Family {
   explorers    ExplorerProfile[]
   currentUsers User[]            @relation("CurrentFamily")
   tripTasks    TripTask[]
+  records      Record[]
+  tickets      TicketStub[]
 
   @@index([ownerUserId])
   @@index([status, deletedAt])
@@ -215,9 +263,13 @@ model ExplorerProfile {
   updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz(6)
 
-  user   User    @relation("ExplorerProfileUser", fields: [userId], references: [id], onDelete: Cascade)
-  family Family? @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  user     User    @relation("ExplorerProfileUser", fields: [userId], references: [id], onDelete: Cascade)
+  family   Family? @relation(fields: [familyId], references: [id], onDelete: SetNull)
   tripTasks TripTask[]
+  records      Record[]
+  tickets      TicketStub[]
+  seriesProgresses SeriesProgress[]
+  userBadges   UserBadge[]
 
   @@index([userId, status, deletedAt])
   @@index([familyId, status, deletedAt])
@@ -250,6 +302,8 @@ model Place {
 
   tasks       Task[]                    @relation("TaskPlace")
   seriesItems ExplorationSeriesItem[]
+  records     Record[]
+  tickets     TicketStub[]
 
   @@index([city, category, status, deletedAt])
   @@index([category, status, deletedAt])
@@ -282,6 +336,8 @@ model Task {
   questions   TaskQuestion[]
   seriesItems ExplorationSeriesItem[]
   tripTasks   TripTask[]
+  records     Record[]
+  tickets     TicketStub[]
 
   @@index([placeId, status, deletedAt])
   @@index([category, taskType, status, deletedAt])
@@ -300,7 +356,8 @@ model TaskQuestion {
   createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  task          Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  recordAnswers RecordAnswer[]
 
   @@unique([taskId, sort])
   @@index([taskId, sort])
@@ -322,7 +379,10 @@ model ExplorationSeries {
   updatedAt   DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt   DateTime?               @map("deleted_at") @db.Timestamptz(6)
 
-  items ExplorationSeriesItem[]
+  items      ExplorationSeriesItem[]
+  tickets    TicketStub[]
+  progresses SeriesProgress[]
+  badgeRules BadgeRule[]
 
   @@index([category, status, deletedAt])
   @@index([status, deletedAt])
@@ -373,6 +433,8 @@ model TripTask {
   task     Task            @relation(fields: [taskId], references: [id], onDelete: Restrict)
   creator  User            @relation("TripTaskCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   events   TripTaskEvent[]
+  record   Record?
+  ticket   TicketStub?
 
   @@index([userId, status, deletedAt])
   @@index([familyId, status, deletedAt])
@@ -397,4 +459,237 @@ model TripTaskEvent {
   @@index([tripTaskId, createdAt])
   @@index([operatorUserId, createdAt])
   @@map("trip_task_events")
+}
+
+model Record {
+  id            String   @id @default(uuid()) @db.Uuid
+  recordId      String   @unique @map("record_id") @db.VarChar(32)
+  userId        String   @map("user_id") @db.Uuid
+  familyId      String?  @map("family_id") @db.Uuid
+  explorerId    String   @map("explorer_id") @db.Uuid
+  tripTaskId    String   @unique @map("trip_task_id") @db.Uuid
+  taskId        String   @map("task_id") @db.Uuid
+  placeId       String   @map("place_id") @db.Uuid
+  title         String   @db.VarChar(160)
+  summary       String?  @db.VarChar(2000)
+  completedDate DateTime @map("completed_date") @db.Date
+  createdBy     String   @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  user       User            @relation("RecordUser", fields: [userId], references: [id], onDelete: Restrict)
+  family     Family?         @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  explorer   ExplorerProfile @relation(fields: [explorerId], references: [id], onDelete: Restrict)
+  tripTask   TripTask        @relation(fields: [tripTaskId], references: [id], onDelete: Restrict)
+  task       Task            @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  place      Place           @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  creator    User            @relation("RecordCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  answers    RecordAnswer[]
+  notes      RecordNote[]
+  media      RecordMedia[]
+  ticket     TicketStub?
+
+  @@index([userId, deletedAt])
+  @@index([familyId, deletedAt])
+  @@index([explorerId, completedDate, deletedAt])
+  @@index([taskId, completedDate, deletedAt])
+  @@index([placeId, completedDate, deletedAt])
+  @@map("records")
+}
+
+model RecordAnswer {
+  id                   String           @id @default(uuid()) @db.Uuid
+  recordId             String           @map("record_id") @db.Uuid
+  taskQuestionId       String           @map("task_question_id") @db.Uuid
+  questionSnapshot     String           @map("question_snapshot") @db.VarChar(500)
+  questionTypeSnapshot TaskQuestionType @map("question_type_snapshot")
+  answerText           String?          @map("answer_text") @db.VarChar(4000)
+  answerJson           Json?            @map("answer_json")
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  record       Record       @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  taskQuestion TaskQuestion @relation(fields: [taskQuestionId], references: [id], onDelete: Restrict)
+
+  @@unique([recordId, taskQuestionId])
+  @@index([taskQuestionId])
+  @@map("record_answers")
+}
+
+model RecordNote {
+  id           String    @id @default(uuid()) @db.Uuid
+  recordId     String    @map("record_id") @db.Uuid
+  authorUserId String    @map("author_user_id") @db.Uuid
+  content      String    @db.VarChar(4000)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  record Record @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  author User   @relation("RecordNoteAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([recordId, deletedAt, createdAt])
+  @@index([authorUserId, deletedAt])
+  @@map("record_notes")
+}
+
+model RecordMedia {
+  id             String          @id @default(uuid()) @db.Uuid
+  mediaId        String          @unique @map("media_id") @db.VarChar(32)
+  recordId       String          @map("record_id") @db.Uuid
+  uploaderUserId String          @map("uploader_user_id") @db.Uuid
+  mediaType      RecordMediaType @map("media_type")
+  objectKey      String          @map("object_key") @db.VarChar(1024)
+  thumbnailKey   String?         @map("thumbnail_key") @db.VarChar(1024)
+  width          Int?
+  height         Int?
+  size           Int?
+  mimeType       String?         @map("mime_type") @db.VarChar(255)
+  sort           Int             @default(0)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt      DateTime?       @map("deleted_at") @db.Timestamptz(6)
+
+  record   Record @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  uploader User   @relation("RecordMediaUploader", fields: [uploaderUserId], references: [id], onDelete: Restrict)
+
+  @@index([recordId, sort, deletedAt])
+  @@index([uploaderUserId, deletedAt])
+  @@map("record_media")
+}
+
+model TicketStub {
+  id          String      @id @default(uuid()) @db.Uuid
+  ticketId    String      @unique @map("ticket_id") @db.VarChar(32)
+  ticketNumber String     @unique @map("ticket_number") @db.VarChar(64)
+  userId      String      @map("user_id") @db.Uuid
+  familyId    String?     @map("family_id") @db.Uuid
+  explorerId  String      @map("explorer_id") @db.Uuid
+  recordId    String      @unique @map("record_id") @db.Uuid
+  tripTaskId  String      @unique @map("trip_task_id") @db.Uuid
+  taskId      String      @map("task_id") @db.Uuid
+  placeId     String      @map("place_id") @db.Uuid
+  seriesId    String?     @map("series_id") @db.Uuid
+  title       String      @db.VarChar(160)
+  subtitle    String?     @db.VarChar(200)
+  ticketStyle TicketStyle @map("ticket_style")
+  category    String      @db.VarChar(64)
+  completedAt DateTime    @map("completed_at") @db.Timestamptz(6)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt   DateTime?   @map("deleted_at") @db.Timestamptz(6)
+
+  user     User              @relation("TicketUser", fields: [userId], references: [id], onDelete: Restrict)
+  family   Family?           @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  explorer ExplorerProfile   @relation(fields: [explorerId], references: [id], onDelete: Restrict)
+  record   Record            @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  tripTask TripTask          @relation(fields: [tripTaskId], references: [id], onDelete: Restrict)
+  task     Task              @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  place    Place             @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  series   ExplorationSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+
+  @@index([userId, completedAt, deletedAt])
+  @@index([familyId, completedAt, deletedAt])
+  @@index([explorerId, completedAt, deletedAt])
+  @@index([category, completedAt, deletedAt])
+  @@index([seriesId, completedAt, deletedAt])
+  @@map("ticket_stubs")
+}
+
+model TicketFolder {
+  id          String   @id @default(uuid()) @db.Uuid
+  folderId    String   @unique @map("folder_id") @db.VarChar(32)
+  userId      String   @unique @map("user_id") @db.Uuid
+  level       Int      @default(1)
+  ticketCount Int      @default(0) @map("ticket_count")
+  unlockedAt  DateTime @default(now()) @map("unlocked_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("ticket_folders")
+}
+
+model SeriesProgress {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  explorerId      String   @map("explorer_id") @db.Uuid
+  seriesId        String   @map("series_id") @db.Uuid
+  completedCount  Int      @default(0) @map("completed_count")
+  targetCount     Int      @map("target_count")
+  progressPercent Int      @default(0) @map("progress_percent")
+  completedAt     DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  explorer ExplorerProfile   @relation(fields: [explorerId], references: [id], onDelete: Restrict)
+  series   ExplorationSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+
+  @@unique([explorerId, seriesId])
+  @@index([userId, completedAt])
+  @@index([seriesId, completedAt])
+  @@map("series_progress")
+}
+
+model Badge {
+  id          String      @id @default(uuid()) @db.Uuid
+  badgeId     String      @unique @map("badge_id") @db.VarChar(32)
+  name        String      @db.VarChar(120)
+  description String      @db.VarChar(500)
+  icon        String      @db.VarChar(2048)
+  cover       String?     @db.VarChar(2048)
+  category    String      @db.VarChar(64)
+  rarity      BadgeRarity @default(COMMON)
+  status      BadgeStatus @default(ACTIVE)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?   @map("deleted_at") @db.Timestamptz(6)
+
+  rules       BadgeRule[]
+  userBadges  UserBadge[]
+
+  @@index([status, deletedAt])
+  @@map("badges")
+}
+
+model BadgeRule {
+  id              String        @id @default(uuid()) @db.Uuid
+  badgeId         String        @map("badge_id") @db.Uuid
+  ruleType        BadgeRuleType @map("rule_type")
+  targetCount     Int?          @map("target_count")
+  category        String?       @db.VarChar(64)
+  seriesId        String?       @map("series_id") @db.Uuid
+  uniquePlaceOnly Boolean       @default(false) @map("unique_place_only")
+  annualReset     Boolean       @default(false) @map("annual_reset")
+  ruleConfig      Json?         @map("rule_config")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  badge  Badge              @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  series ExplorationSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+
+  @@unique([badgeId, ruleType])
+  @@index([seriesId])
+  @@map("badge_rules")
+}
+
+model UserBadge {
+  id               String   @id @default(uuid()) @db.Uuid
+  userBadgeId      String   @unique @map("user_badge_id") @db.VarChar(32)
+  userId           String   @map("user_id") @db.Uuid
+  explorerId       String   @map("explorer_id") @db.Uuid
+  badgeId          String   @map("badge_id") @db.Uuid
+  unlockedAt       DateTime @default(now()) @map("unlocked_at") @db.Timestamptz(6)
+  progressSnapshot Json?    @map("progress_snapshot")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  explorer ExplorerProfile @relation(fields: [explorerId], references: [id], onDelete: Restrict)
+  badge    Badge           @relation(fields: [badgeId], references: [id], onDelete: Restrict)
+
+  @@unique([explorerId, badgeId])
+  @@index([userId, unlockedAt])
+  @@index([badgeId])
+  @@map("user_badges")
 }

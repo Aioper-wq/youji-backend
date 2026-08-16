@@ -11,6 +11,8 @@ import { generatePublicId } from '../common/utils/public-id.util';
 import { ExplorersService } from '../explorers/explorers.service';
 import { FamiliesService } from '../families/families.service';
 import { TasksService } from '../tasks/tasks.service';
+import { CompletionService, type CompletionResponse } from '../completion/completion.service';
+import type { CompleteTripDto } from '../completion/dto/complete-trip.dto';
 import { CreateTripDto } from './dto/create-trip.dto';
 import { ListTripsQueryDto } from './dto/list-trips-query.dto';
 import { PlanTripDto } from './dto/plan-trip.dto';
@@ -48,6 +50,7 @@ export class TripsService {
     private readonly tasksService: TasksService,
     private readonly explorersService: ExplorersService,
     private readonly familiesService: FamiliesService,
+    private readonly completionService: CompletionService,
   ) {}
 
   async createTrip(
@@ -200,6 +203,14 @@ export class TripsService {
     );
 
     return this.toResponse(updatedTrip);
+  }
+
+  completeTrip(
+    userId: string,
+    tripTaskId: string,
+    dto: CompleteTripDto,
+  ): Promise<CompletionResponse> {
+    return this.completionService.completeTrip(userId, tripTaskId, dto);
   }
 
   async cancelTrip(userId: string, tripTaskId: string): Promise<TripResponse> {

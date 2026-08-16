@@ -9,7 +9,9 @@ import { CreateTripDto } from './dto/create-trip.dto';
 import { ListTripsQueryDto } from './dto/list-trips-query.dto';
 import { PlanTripDto } from './dto/plan-trip.dto';
 import { PostponeTripDto } from './dto/postpone-trip.dto';
+import { CompleteTripDto } from '../completion/dto/complete-trip.dto';
 import { TripsService, type TripResponse } from './trips.service';
+import type { CompletionResponse } from '../completion/completion.service';
 
 @UseGuards(AccessTokenGuard)
 @ApiTags('TripTask 行程任务')
@@ -84,6 +86,17 @@ export class TripsController {
     @Param('id') tripTaskId: string,
   ): Promise<TripResponse> {
     return this.tripsService.startTrip(user.id, tripTaskId);
+  }
+
+  @Post(':id/complete')
+  @ApiOperation({ summary: '完成探索：事务创建记录、票根、进度与徽章，再转为 COMPLETED' })
+  @ApiParam({ name: 'id', example: 'trip_A1B2C3D4E5F6', description: '行程公开 trip_task_id' })
+  completeTrip(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') tripTaskId: string,
+    @Body() dto: CompleteTripDto,
+  ): Promise<CompletionResponse> {
+    return this.tripsService.completeTrip(user.id, tripTaskId, dto);
   }
 
   @Post(':id/cancel')

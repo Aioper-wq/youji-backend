@@ -3,6 +3,7 @@ import { MiddlewareConsumer, Module, RequestMethod, type NestModule } from '@nes
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
 import { AppController } from './app.controller';
+import { AchievementsModule } from './achievements/achievements.module';
 import { AuthModule } from './auth/auth.module';
 import { RequestContextMiddleware } from './common/logger/request-context.middleware';
 import { envValidationSchema } from './config/env.validation';
@@ -11,10 +12,12 @@ import { FamiliesModule } from './families/families.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { PlacesModule } from './places/places.module';
 import { RedisModule } from './redis/redis.module';
+import { RecordsModule } from './records/records.module';
 import { SeriesModule } from './series/series.module';
 import { TasksModule } from './tasks/tasks.module';
 import { TripsModule } from './trips/trips.module';
 import { UsersModule } from './users/users.module';
+import { TicketsModule } from './tickets/tickets.module';
 
 @Module({
   imports: [
@@ -48,6 +51,9 @@ import { UsersModule } from './users/users.module';
     TasksModule,
     SeriesModule,
     TripsModule,
+    RecordsModule,
+    TicketsModule,
+    AchievementsModule,
   ],
   controllers: [AppController],
 })

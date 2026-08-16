@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ExplorationSeriesStatus, Prisma } from '@prisma/client';
+import { ExplorationSeriesRuleType, ExplorationSeriesStatus, Prisma } from '@prisma/client';
 
 import { generatePublicId } from '../common/utils/public-id.util';
 import { PlaceRepository } from '../places/repositories/place.repository';
@@ -49,6 +49,13 @@ export class SeriesService {
       dto.items ?? [],
       status === ExplorationSeriesStatus.PUBLISHED,
     );
+    const targetCount = this.resolvePublishedTargetCount(
+      dto.rule_type,
+      status,
+      dto.target_count,
+      dto.category,
+      items,
+    );
     const series = await this.seriesRepository.create({
       seriesId: await this.generateSeriesId(),
       name: dto.name,
@@ -57,7 +64,7 @@ export class SeriesService {
       ...(dto.cover !== undefined ? { cover: dto.cover || null } : {}),
       ...(dto.description !== undefined ? { description: dto.description || null } : {}),
       ...(dto.category !== undefined ? { category: dto.category || null } : {}),
-      ...(dto.target_count !== undefined ? { targetCount: dto.target_count } : {}),
+      ...(targetCount !== undefined ? { targetCount } : {}),
       ...(dto.status !== undefined ? { status: dto.status } : {}),
       ...(items.length > 0 ? { items: { create: items } } : {}),
     });
@@ -82,6 +89,15 @@ export class SeriesService {
   async updateSeries(seriesId: string, dto: UpdateSeriesDto): Promise<SeriesResponse> {
     const series = await this.requireActiveSeries(seriesId);
     const targetStatus = dto.status ?? series.status;
+    const targetRuleType = dto.rule_type ?? series.ruleType;
+    const targetCategory = dto.category ?? series.category ?? undefined;
+    const targetCount = this.resolvePublishedTargetCount(
+      targetRuleType,
+      targetStatus,
+      dto.target_count ?? series.targetCount ?? undefined,
+      targetCategory,
+      series.items,
+    );
     if (targetStatus === ExplorationSeriesStatus.PUBLISHED) {
       await this.assertExistingItemsPublishable(series);
     }
@@ -93,7 +109,7 @@ export class SeriesService {
       ...(dto.cover !== undefined ? { cover: dto.cover || null } : {}),
       ...(dto.description !== undefined ? { description: dto.description || null } : {}),
       ...(dto.category !== undefined ? { category: dto.category || null } : {}),
-      ...(dto.target_count !== undefined ? { targetCount: dto.target_count } : {}),
+      ...(targetCount !== undefined ? { targetCount } : {}),
       ...(dto.status !== undefined ? { status: dto.status } : {}),
     };
     if (Object.keys(data).length === 0) {
@@ -154,6 +170,48 @@ export class SeriesService {
         ...(item.task ? [this.requireTask(item.task.taskId, true)] : []),
       ]),
     );
+  }
+
+  private resolvePublishedTargetCount(
+    ruleType: ExplorationSeriesRuleType,
+    status: ExplorationSeriesStatus,
+    targetCount: number | undefined,
+    category: string | undefined,
+    items: Array<{ required?: boolean }>,
+  ): number | undefined {
+    if (status !== ExplorationSeriesStatus.PUBLISHED) {
+      return targetCount;
+    }
+
+    if (
+      ruleType === ExplorationSeriesRuleType.COUNT ||
+      ruleType === ExplorationSeriesRuleType.UNIQUE_PLACE_COUNT
+    ) {
+      if (!targetCount) {
+        throw new BadRequestException('已发布系列必须设置大于 0 的目标数量');
+      }
+      return targetCount;
+    }
+
+    if (ruleType === ExplorationSeriesRuleType.CATEGORY_COUNT) {
+      if (!targetCount || !category) {
+        throw new BadRequestException('已发布分类系列必须设置分类和大于 0 的目标数量');
+      }
+      return targetCount;
+    }
+
+    if (ruleType === ExplorationSeriesRuleType.DESIGNATED_PLACE_LIST) {
+      const requiredCount = items.filter((item) => item.required ?? true).length;
+      if (requiredCount === 0) {
+        throw new BadRequestException('已发布指定地点系列至少需要一个必达定义项');
+      }
+      if (targetCount && targetCount > requiredCount) {
+        throw new BadRequestException('指定地点系列目标数量不能超过必达定义项数量');
+      }
+      return targetCount ?? requiredCount;
+    }
+
+    return targetCount;
   }
 
   private async requirePlace(placeId: string, publishedOnly: boolean) {

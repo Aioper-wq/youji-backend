@@ -37,7 +37,7 @@ async function bootstrap(): Promise<void> {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('游记 API')
-    .setDescription('游记 App：身份账户、探索发现、系列定义与行程任务接口。')
+    .setDescription('游记 App：身份账户、探索发现、行程完成、私有记录、数字票根与成就接口。')
     .setVersion('v1')
     .addBearerAuth({
       type: 'http',
