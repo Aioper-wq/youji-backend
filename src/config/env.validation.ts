@@ -1,0 +1,25 @@
+import * as Joi from 'joi';
+
+export const envValidationSchema = Joi.object({
+  NODE_ENV: Joi.string().valid('development', 'test', 'production').default('development'),
+  PORT: Joi.number().port().default(3000),
+  API_PREFIX: Joi.string().default('api/v1'),
+  LOG_LEVEL: Joi.string().valid('debug', 'log', 'warn', 'error').default('debug'),
+  CORS_ORIGINS: Joi.string().default(''),
+  DATABASE_URL: Joi.string()
+    .uri({ scheme: ['postgresql', 'postgres'] })
+    .required(),
+  REDIS_URL: Joi.string()
+    .uri({ scheme: ['redis', 'rediss'] })
+    .required(),
+  JWT_ACCESS_SECRET: Joi.string().min(32).required(),
+  JWT_REFRESH_SECRET: Joi.string().min(32).required(),
+  JWT_ACCESS_TTL_SECONDS: Joi.number().integer().positive().default(900),
+  JWT_REFRESH_TTL_SECONDS: Joi.number().integer().positive().default(2592000),
+  AUTH_RATE_LIMIT_WINDOW_SECONDS: Joi.number().integer().positive().default(60),
+  AUTH_RATE_LIMIT_MAX: Joi.number().integer().positive().default(10),
+  POSTGRES_USER: Joi.string().optional(),
+  POSTGRES_PASSWORD: Joi.string().optional(),
+  POSTGRES_DB: Joi.string().optional(),
+  REDIS_PASSWORD: Joi.string().optional(),
+});

@@ -1,0 +1,29 @@
+node_modules/
+dist/
+coverage/
+
+# 本地环境与敏感配置
+.env
+.env.*
+!.env.example
+secrets/
+.ssh/
+id_rsa
+id_ed25519
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# 日志、系统文件与临时文件
+*.log
+.DS_Store
+*.tsbuildinfo
+tmp/
+temp/
+.tmp/
+.cache/
+*.tmp
+*.swp
+*.swo

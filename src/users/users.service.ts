@@ -1,0 +1,65 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { User } from '@prisma/client';
+
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UserRepository } from './repositories/user.repository';
+
+export interface UserProfileResponse {
+  user_id: string;
+  phone: string | null;
+  email: string | null;
+  avatar: string | null;
+  nickname: string;
+  signature: string | null;
+  current_family_id: string | null;
+  created_at: Date;
+  last_login_at: Date | null;
+}
+
+@Injectable()
+export class UsersService {
+  constructor(private readonly userRepository: UserRepository) {}
+
+  async getCurrentUser(userId: string): Promise<UserProfileResponse> {
+    const user = await this.userRepository.findById(userId);
+
+    if (!user) {
+      throw new NotFoundException('用户不存在');
+    }
+
+    return this.toProfileResponse(user);
+  }
+
+  async updateCurrentUser(userId: string, dto: UpdateProfileDto): Promise<UserProfileResponse> {
+    const data = {
+      ...(dto.avatar !== undefined ? { avatar: dto.avatar || null } : {}),
+      ...(dto.nickname !== undefined ? { nickname: dto.nickname } : {}),
+      ...(dto.signature !== undefined ? { signature: dto.signature || null } : {}),
+    };
+
+    if (Object.keys(data).length === 0) {
+      throw new BadRequestException('请至少提交一个可修改字段');
+    }
+
+    if (dto.nickname !== undefined && dto.nickname.length === 0) {
+      throw new BadRequestException('昵称不能为空');
+    }
+
+    const user = await this.userRepository.updateProfile(userId, data);
+    return this.toProfileResponse(user);
+  }
+
+  toProfileResponse(user: User): UserProfileResponse {
+    return {
+      user_id: user.userId,
+      phone: user.phone,
+      email: user.email,
+      avatar: user.avatar,
+      nickname: user.nickname,
+      signature: user.signature,
+      current_family_id: user.currentFamilyId,
+      created_at: user.createdAt,
+      last_login_at: user.lastLoginAt,
+    };
+  }
+}
