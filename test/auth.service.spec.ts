@@ -41,10 +41,10 @@ describe('AuthService', () => {
   const configService = {
     getOrThrow: jest.fn((key: string) => {
       const values: Record<string, string | number> = {
-        JWT_ACCESS_SECRET: 'access-secret-that-is-long-enough-for-testing',
+        JWT_SECRET: 'access-secret-that-is-long-enough-for-testing',
         JWT_REFRESH_SECRET: 'refresh-secret-that-is-long-enough-for-testing',
-        JWT_ACCESS_TTL_SECONDS: 900,
-        JWT_REFRESH_TTL_SECONDS: 2592000,
+        JWT_EXPIRES_IN: 900,
+        JWT_REFRESH_EXPIRES_IN: 2592000,
       };
       return values[key];
     }),

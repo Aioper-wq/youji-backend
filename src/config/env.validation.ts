@@ -12,10 +12,10 @@ export const envValidationSchema = Joi.object({
   REDIS_URL: Joi.string()
     .uri({ scheme: ['redis', 'rediss'] })
     .required(),
-  JWT_ACCESS_SECRET: Joi.string().min(32).required(),
+  JWT_SECRET: Joi.string().min(32).required(),
   JWT_REFRESH_SECRET: Joi.string().min(32).required(),
-  JWT_ACCESS_TTL_SECONDS: Joi.number().integer().positive().default(900),
-  JWT_REFRESH_TTL_SECONDS: Joi.number().integer().positive().default(2592000),
+  JWT_EXPIRES_IN: Joi.number().integer().positive().default(900),
+  JWT_REFRESH_EXPIRES_IN: Joi.number().integer().positive().default(2592000),
   AUTH_RATE_LIMIT_WINDOW_SECONDS: Joi.number().integer().positive().default(60),
   AUTH_RATE_LIMIT_MAX: Joi.number().integer().positive().default(10),
   POSTGRES_USER: Joi.string().optional(),

@@ -114,8 +114,8 @@ export class AuthService {
 
   private async createSessionAndTokens(user: User): Promise<TokenPairResponse> {
     const sessionId = randomUUID();
-    const refreshTtl = this.configService.getOrThrow<number>('JWT_REFRESH_TTL_SECONDS');
-    const accessTtl = this.configService.getOrThrow<number>('JWT_ACCESS_TTL_SECONDS');
+    const refreshTtl = this.configService.getOrThrow<number>('JWT_REFRESH_EXPIRES_IN');
+    const accessTtl = this.configService.getOrThrow<number>('JWT_EXPIRES_IN');
     const payload: TokenPayload = {
       sub: user.id,
       userId: user.userId,
@@ -127,7 +127,7 @@ export class AuthService {
 
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(payload, {
-        secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
+        secret: this.configService.getOrThrow<string>('JWT_SECRET'),
         expiresIn: accessTtl,
         issuer: 'youji-api',
         audience: 'youji-app',
