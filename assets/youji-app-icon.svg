@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="游记探索记录图标">
+  <title>游记探索记录图标</title>
+  <desc>深蓝圆角方形底色，中间为带方向感的连续轨迹与暖橙记录印记。</desc>
+  <rect width="1024" height="1024" rx="224" fill="#102A43"/>
+  <path d="M252 744c0-142 73-220 194-220h94c122 0 194-73 194-220" fill="none" stroke="#F4EBDD" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M646 230l88 74-88 74" fill="none" stroke="#F4EBDD" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="446" cy="524" r="76" fill="#D8874B"/>
+  <circle cx="446" cy="524" r="24" fill="#102A43"/>
+</svg>
