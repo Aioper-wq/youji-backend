@@ -14,6 +14,11 @@ enum UserStatus {
   DELETED
 }
 
+enum UserRole {
+  USER
+  ADMIN
+}
+
 enum FamilyStatus {
   ACTIVE
   ARCHIVED
@@ -45,6 +50,88 @@ enum ExplorerStatus {
   ARCHIVED
 }
 
+enum PlaceCategory {
+  MUSEUM
+  SCIENCE_MUSEUM
+  CULTURAL_CENTER
+  LIBRARY
+  SCENIC_AREA
+  MOUNTAIN
+  NATURAL
+  HISTORICAL_CULTURAL
+  CITY
+  OTHER
+}
+
+enum PlaceStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum TaskType {
+  OFFICIAL
+  SERIES
+  PLACE
+  NATURE
+  CULTURE
+  CITY
+  PARENT_CHILD
+  FREE
+}
+
+enum TaskDifficulty {
+  EASY
+  MODERATE
+  CHALLENGING
+}
+
+enum TaskStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum TaskQuestionType {
+  TEXT
+  CHOICE
+  PHOTO
+  CHECKIN
+}
+
+enum ExplorationSeriesRuleType {
+  COUNT
+  UNIQUE_PLACE_COUNT
+  DESIGNATED_PLACE_LIST
+  CATEGORY_COUNT
+  SEASONAL_COUNT
+  ANNUAL_COUNT
+  TIME_LIMIT
+}
+
+enum ExplorationSeriesStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum TripTaskStatus {
+  PLANNING
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TripTaskEventType {
+  CREATE
+  CHANGE_DATE
+  POSTPONE
+  CANCEL
+  START
+  COMPLETE
+}
+
 model User {
   id              String          @id @default(uuid()) @db.Uuid
   userId          String          @unique @map("user_id") @db.VarChar(32)
@@ -55,16 +142,20 @@ model User {
   nickname        String          @db.VarChar(64)
   signature       String?         @db.VarChar(280)
   status          UserStatus      @default(ACTIVE)
+  role            UserRole        @default(USER)
   currentFamilyId String?         @map("current_family_id") @db.Uuid
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   lastLoginAt     DateTime?       @map("last_login_at") @db.Timestamptz(6)
   deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz(6)
 
-  ownedFamilies Family[]        @relation("FamilyOwner")
-  memberships   FamilyMember[]  @relation("FamilyMemberUser")
-  explorers     ExplorerProfile[] @relation("ExplorerProfileUser")
-  currentFamily Family?         @relation("CurrentFamily", fields: [currentFamilyId], references: [id], onDelete: SetNull)
+  ownedFamilies     Family[]          @relation("FamilyOwner")
+  memberships       FamilyMember[]    @relation("FamilyMemberUser")
+  explorers         ExplorerProfile[] @relation("ExplorerProfileUser")
+  currentFamily     Family?           @relation("CurrentFamily", fields: [currentFamilyId], references: [id], onDelete: SetNull)
+  tripTasks         TripTask[]        @relation("TripTaskUser")
+  createdTripTasks  TripTask[]        @relation("TripTaskCreator")
+  tripTaskEvents    TripTaskEvent[]   @relation("TripTaskEventOperator")
 
   @@index([status, deletedAt])
   @@map("users")
@@ -84,6 +175,7 @@ model Family {
   members      FamilyMember[]
   explorers    ExplorerProfile[]
   currentUsers User[]            @relation("CurrentFamily")
+  tripTasks    TripTask[]
 
   @@index([ownerUserId])
   @@index([status, deletedAt])
@@ -125,8 +217,184 @@ model ExplorerProfile {
 
   user   User    @relation("ExplorerProfileUser", fields: [userId], references: [id], onDelete: Cascade)
   family Family? @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  tripTasks TripTask[]
 
   @@index([userId, status, deletedAt])
   @@index([familyId, status, deletedAt])
   @@map("explorer_profiles")
+}
+
+model Place {
+  id                  String        @id @default(uuid()) @db.Uuid
+  placeId             String        @unique @map("place_id") @db.VarChar(32)
+  name                String        @db.VarChar(160)
+  subtitle            String?       @db.VarChar(200)
+  description         String?
+  category            PlaceCategory
+  country             String        @default("中国") @db.VarChar(100)
+  province            String?       @db.VarChar(100)
+  city                String?       @db.VarChar(100)
+  district            String?       @db.VarChar(100)
+  address             String?       @db.VarChar(500)
+  latitude            Float?
+  longitude           Float?
+  cover               String?       @db.VarChar(2048)
+  openingHours        String?       @map("opening_hours") @db.VarChar(500)
+  reservationRequired Boolean       @default(false) @map("reservation_required")
+  officialUrl         String?       @map("official_url") @db.VarChar(2048)
+  contactPhone        String?       @map("contact_phone") @db.VarChar(64)
+  status              PlaceStatus   @default(DRAFT)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt           DateTime?     @map("deleted_at") @db.Timestamptz(6)
+
+  tasks       Task[]                    @relation("TaskPlace")
+  seriesItems ExplorationSeriesItem[]
+
+  @@index([city, category, status, deletedAt])
+  @@index([category, status, deletedAt])
+  @@index([status, deletedAt])
+  @@map("places")
+}
+
+model Task {
+  id                String         @id @default(uuid()) @db.Uuid
+  taskId            String         @unique @map("task_id") @db.VarChar(32)
+  title             String         @db.VarChar(160)
+  subtitle          String?        @db.VarChar(200)
+  cover             String?        @db.VarChar(2048)
+  description       String?
+  category          String         @db.VarChar(64)
+  taskType          TaskType       @map("task_type")
+  difficulty        TaskDifficulty @default(EASY)
+  ageMin            Int?           @map("age_min")
+  ageMax            Int?           @map("age_max")
+  estimatedDuration Int?           @map("estimated_duration")
+  placeId           String?        @map("place_id") @db.Uuid
+  equipmentList     String[]       @default([]) @map("equipment_list")
+  reservationInfo   String?        @map("reservation_info")
+  status            TaskStatus     @default(DRAFT)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  place       Place?                   @relation("TaskPlace", fields: [placeId], references: [id], onDelete: SetNull)
+  questions   TaskQuestion[]
+  seriesItems ExplorationSeriesItem[]
+  tripTasks   TripTask[]
+
+  @@index([placeId, status, deletedAt])
+  @@index([category, taskType, status, deletedAt])
+  @@index([status, deletedAt])
+  @@map("tasks")
+}
+
+model TaskQuestion {
+  id           String           @id @default(uuid()) @db.Uuid
+  taskId        String           @map("task_id") @db.Uuid
+  question      String           @db.VarChar(500)
+  description   String?          @db.VarChar(1000)
+  questionType  TaskQuestionType @map("question_type")
+  sort          Int              @default(0)
+  required      Boolean          @default(false)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, sort])
+  @@index([taskId, sort])
+  @@map("task_questions")
+}
+
+model ExplorationSeries {
+  id          String                  @id @default(uuid()) @db.Uuid
+  seriesId    String                  @unique @map("series_id") @db.VarChar(32)
+  name        String                  @db.VarChar(160)
+  subtitle    String?                 @db.VarChar(200)
+  cover       String?                 @db.VarChar(2048)
+  description String?
+  category    String?                 @db.VarChar(64)
+  ruleType    ExplorationSeriesRuleType @map("rule_type")
+  targetCount Int?                    @map("target_count")
+  status      ExplorationSeriesStatus @default(DRAFT)
+  createdAt   DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?               @map("deleted_at") @db.Timestamptz(6)
+
+  items ExplorationSeriesItem[]
+
+  @@index([category, status, deletedAt])
+  @@index([status, deletedAt])
+  @@map("exploration_series")
+}
+
+model ExplorationSeriesItem {
+  id       String   @id @default(uuid()) @db.Uuid
+  seriesId String   @map("series_id") @db.Uuid
+  placeId  String?  @map("place_id") @db.Uuid
+  taskId   String?  @map("task_id") @db.Uuid
+  sort     Int      @default(0)
+  required Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  series ExplorationSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  place  Place?            @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  task   Task?             @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@unique([seriesId, placeId])
+  @@unique([seriesId, taskId])
+  @@index([seriesId, sort])
+  @@map("exploration_series_items")
+}
+
+model TripTask {
+  id          String         @id @default(uuid()) @db.Uuid
+  tripTaskId  String         @unique @map("trip_task_id") @db.VarChar(32)
+  userId      String         @map("user_id") @db.Uuid
+  familyId    String?        @map("family_id") @db.Uuid
+  explorerId  String         @map("explorer_id") @db.Uuid
+  taskId      String         @map("task_id") @db.Uuid
+  createdBy   String         @map("created_by") @db.Uuid
+  idempotencyKey String?     @map("idempotency_key") @db.VarChar(128)
+  status      TripTaskStatus @default(PLANNING)
+  plannedDate DateTime?      @map("planned_date") @db.Date
+  startTime   DateTime?      @map("start_time") @db.Timestamptz(6)
+  endTime     DateTime?      @map("end_time") @db.Timestamptz(6)
+  completedAt DateTime?      @map("completed_at") @db.Timestamptz(6)
+  cancelledAt DateTime?      @map("cancelled_at") @db.Timestamptz(6)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  user     User            @relation("TripTaskUser", fields: [userId], references: [id], onDelete: Restrict)
+  family   Family?         @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  explorer ExplorerProfile @relation(fields: [explorerId], references: [id], onDelete: Restrict)
+  task     Task            @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  creator  User            @relation("TripTaskCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  events   TripTaskEvent[]
+
+  @@index([userId, status, deletedAt])
+  @@index([familyId, status, deletedAt])
+  @@index([explorerId, status, deletedAt])
+  @@index([taskId, status, deletedAt])
+  @@unique([userId, idempotencyKey])
+  @@map("trip_tasks")
+}
+
+model TripTaskEvent {
+  id             String            @id @default(uuid()) @db.Uuid
+  tripTaskId     String            @map("trip_task_id") @db.Uuid
+  operatorUserId String            @map("operator_user_id") @db.Uuid
+  eventType      TripTaskEventType @map("event_type")
+  oldValue       Json?             @map("old_value")
+  newValue       Json?             @map("new_value")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tripTask     TripTask @relation(fields: [tripTaskId], references: [id], onDelete: Cascade)
+  operatorUser User     @relation("TripTaskEventOperator", fields: [operatorUserId], references: [id], onDelete: Restrict)
+
+  @@index([tripTaskId, createdAt])
+  @@index([operatorUserId, createdAt])
+  @@map("trip_task_events")
 }

@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { UserStatus, type User } from '@prisma/client';
+import { UserRole, UserStatus, type User } from '@prisma/client';
 
 import type { UserRepository } from '../src/users/repositories/user.repository';
 import { UsersService } from '../src/users/users.service';
@@ -14,6 +14,7 @@ const user: User = {
   nickname: '原昵称',
   signature: null,
   status: UserStatus.ACTIVE,
+  role: UserRole.USER,
   currentFamilyId: null,
   createdAt: new Date('2026-08-15T00:00:00.000Z'),
   updatedAt: new Date('2026-08-15T00:00:00.000Z'),

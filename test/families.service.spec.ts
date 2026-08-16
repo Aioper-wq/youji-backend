@@ -3,6 +3,7 @@ import {
   FamilyMemberStatus,
   FamilyRole,
   FamilyStatus,
+  UserRole,
   UserStatus,
   type User,
 } from '@prisma/client';
@@ -24,6 +25,7 @@ const owner: User = {
   nickname: '家庭所有者',
   signature: null,
   status: UserStatus.ACTIVE,
+  role: UserRole.USER,
   currentFamilyId: 'e927ca81-14e1-4f8f-9cd2-1c76a70f5d73',
   createdAt: new Date('2026-08-16T00:00:00.000Z'),
   updatedAt: new Date('2026-08-16T00:00:00.000Z'),

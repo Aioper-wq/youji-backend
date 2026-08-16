@@ -1,6 +1,14 @@
 # 游记 API
 
-湖北省逐鹿科技有限公司「游记」的后端服务。产品定位为“探索 · 记录 · 成就”；当前代码仅包含后端工程基础以及 Auth、User、Family、Explorer 的第一阶段实现，不扩展后续业务模块。
+湖北省逐鹿科技有限公司「游记」的后端服务。产品定位为“探索 · 记录 · 成就”。当前已完成身份账户底座，以及第二阶段的探索发现、系列定义和行程状态机。
+
+当前已实现：
+
+- Auth、User、Family、Explorer
+- Place、Task、TaskQuestion、ExplorationSeries
+- TripTask：加入行程、设置日期、延期、开始探索与状态事件
+
+当前未实现：Record、Ticket、TicketFolder、Badge、Community、Chat、Mall、Order 及任何完成探索后的业务流程。
 
 ## 开发与部署方式
 
@@ -117,7 +125,7 @@ git push -u origin main
 git push origin main
 ```
 
-本项目当前尚未创建 GitHub 仓库，也不会由本项目脚本自动推送。
+本项目正式远程仓库为 [Aioper-wq/youji-backend](https://github.com/Aioper-wq/youji-backend)。项目不会由脚本自动推送；每次推送必须由开发者在完成校验后明确执行。
 
 ## 腾讯云部署
 

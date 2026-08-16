@@ -1,7 +1,7 @@
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { JwtService } from '@nestjs/jwt';
-import { UserStatus, type User } from '@prisma/client';
+import { UserRole, UserStatus, type User } from '@prisma/client';
 
 import { AuthService } from '../src/auth/auth.service';
 import type { RedisService } from '../src/redis/redis.service';
@@ -17,6 +17,7 @@ const createUser = (overrides: Partial<User> = {}): User => ({
   nickname: '探索者8000',
   signature: null,
   status: UserStatus.ACTIVE,
+  role: UserRole.USER,
   currentFamilyId: null,
   createdAt: new Date('2026-08-15T00:00:00.000Z'),
   updatedAt: new Date('2026-08-15T00:00:00.000Z'),

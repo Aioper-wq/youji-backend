@@ -12,5 +12,6 @@ import { ExplorerRepository } from './repositories/explorer.repository';
   imports: [FamiliesModule, UsersModule, JwtModule.register({})],
   controllers: [ExplorersController],
   providers: [ExplorersService, ExplorerRepository, AccessTokenGuard],
+  exports: [ExplorersService],
 })
 export class ExplorersModule {}

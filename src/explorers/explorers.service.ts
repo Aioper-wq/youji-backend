@@ -62,9 +62,14 @@ export class ExplorersService {
   }
 
   async getExplorer(userId: string, explorerId: string): Promise<ExplorerResponse> {
+    const explorer = await this.getAccessibleExplorer(userId, explorerId);
+    return this.toResponse(explorer);
+  }
+
+  async getAccessibleExplorer(userId: string, explorerId: string): Promise<ExplorerDetail> {
     const explorer = await this.requireExplorer(explorerId);
     await this.assertCanView(explorer, userId);
-    return this.toResponse(explorer);
+    return explorer;
   }
 
   async updateExplorer(

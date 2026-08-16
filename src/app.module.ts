@@ -9,7 +9,11 @@ import { envValidationSchema } from './config/env.validation';
 import { ExplorersModule } from './explorers/explorers.module';
 import { FamiliesModule } from './families/families.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { PlacesModule } from './places/places.module';
 import { RedisModule } from './redis/redis.module';
+import { SeriesModule } from './series/series.module';
+import { TasksModule } from './tasks/tasks.module';
+import { TripsModule } from './trips/trips.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -40,6 +44,10 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     FamiliesModule,
     ExplorersModule,
+    PlacesModule,
+    TasksModule,
+    SeriesModule,
+    TripsModule,
   ],
   controllers: [AppController],
 })
