@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 
 import { AccessTokenGuard } from '../auth/guards/access-token.guard';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
@@ -47,5 +47,15 @@ export class FamiliesController {
     @Body() dto: AddFamilyMemberDto,
   ): Promise<FamilyResponse> {
     return this.familiesService.addMemberToCurrentFamily(user.id, dto);
+  }
+
+  @Delete('current/members/:userId')
+  @ApiOperation({ summary: '移除当前家庭成员，并同步其家庭聊天成员关系（owner/admin）' })
+  @ApiParam({ name: 'userId', description: '待移除用户公开 user_id' })
+  removeMember(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('userId') targetPublicUserId: string,
+  ): Promise<FamilyResponse> {
+    return this.familiesService.removeMemberFromCurrentFamily(user.id, targetPublicUserId);
   }
 }

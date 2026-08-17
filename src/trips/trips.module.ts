@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 
 import { AccessTokenGuard } from '../auth/guards/access-token.guard';
+import { ChatModule } from '../chat/chat.module';
 import { CompletionModule } from '../completion/completion.module';
 import { ExplorersModule } from '../explorers/explorers.module';
 import { FamiliesModule } from '../families/families.module';
@@ -18,6 +19,7 @@ import { TripsService } from './trips.service';
     FamiliesModule,
     UsersModule,
     CompletionModule,
+    ChatModule,
     JwtModule.register({}),
   ],
   controllers: [TripsController],

@@ -157,4 +157,29 @@ export class FamilyRepository {
       });
     });
   }
+
+  async removeMember(familyId: string, userId: string): Promise<FamilyDetail> {
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.familyMember.updateMany({
+        where: {
+          familyId,
+          userId,
+          status: FamilyMemberStatus.ACTIVE,
+          deletedAt: null,
+        },
+        data: {
+          status: FamilyMemberStatus.REMOVED,
+          deletedAt: new Date(),
+        },
+      });
+      await transaction.user.updateMany({
+        where: { id: userId, currentFamilyId: familyId },
+        data: { currentFamilyId: null },
+      });
+      return transaction.family.findUniqueOrThrow({
+        where: { id: familyId },
+        include: familyDetailInclude,
+      });
+    });
+  }
 }

@@ -16,8 +16,9 @@
 - CommunityLike、CommunityComment：点赞/取消点赞幂等，一级评论及一层回复、软删除
 - Favorite：Task、Place、Series、CommunityPost 的通用收藏基础
 - Profile：仅返回安全公开资料、关系状态、可见社区动态和基础成就统计
+- Chat：好友一对一私聊、家庭核心群聊、消息游标分页、本地隐藏、撤回、未读数和 Socket.IO 实时事件
 
-当前未实现：Chat、Mall、Order、Payment、COS 真实上传、AI、通知推送、社区审核后台与推荐算法。Record 是私有本源数据；CommunityPost 始终是发布时创建的独立副本。
+当前未实现：Mall、Order、Payment、COS 真实上传、AI、通知推送、社区审核后台与推荐算法。Record 是私有本源数据；CommunityPost 始终是发布时创建的独立副本。
 
 ## 完成探索闭环
 
@@ -40,6 +41,52 @@
 - `POST` / `DELETE` `/api/v1/blocks/:userId`
 - `POST` / `DELETE` / `GET` `/api/v1/favorites`
 - `GET /api/v1/users/:userId/profile` 与 `GET /api/v1/users/:userId/posts`
+
+## Chat 与实时通信
+
+聊天数据以 PostgreSQL 为本源。Redis 继续用于登录会话等辅助能力，不承载聊天历史。V1 只支持已接受好友的 `DIRECT` 私聊及当前家庭的唯一 `FAMILY` 群聊；不支持陌生人私聊、自由建群、语音视频、Push 或真实 COS 上传。
+
+### HTTP API
+
+所有接口使用 Access Token Bearer 鉴权并自动进入 Swagger：
+
+- `GET /api/v1/conversations`：会话列表，包含最后一条当前用户可见消息、未读数及好友/家庭安全快照
+- `POST /api/v1/conversations/direct/:userId`：创建或获取好友私聊，幂等
+- `GET /api/v1/conversations/:id`：读取会话
+- `GET` / `POST /api/v1/conversations/:id/messages`：游标分页读取及发送消息
+- `POST /api/v1/conversations/:id/read`：标记已读到指定 `message_id`
+- `GET /api/v1/families/current/conversation`：创建或获取当前家庭群聊
+- `DELETE /api/v1/messages/:id`：仅隐藏当前用户本地副本
+- `POST /api/v1/messages/:id/recall`：发送者两分钟内撤回自己的非系统消息
+
+`TEXT` 只接受非空纯文本，最长 2000 字符，拒绝 HTML 标签。`IMAGE` 只记录安全的 `object_key` 和尺寸等元数据，不上传文件。`TASK_CARD`、`RECORD_CARD`、`TICKET_CARD`、`BADGE_CARD`、`SERIES_CARD` 只接收 `type + target_id`，服务端验证源数据权限并保存发送时快照。聊天卡片不会授予接收者访问 Record 等私有源数据的权限。
+
+`SYSTEM` 只能由服务端创建。家庭成员加入、移除和家庭行程创建、改期、延期、取消、开始、完成后，会在核心业务完成后尽力写入系统消息；聊天写入失败不会回滚家庭、行程、Record 或 Ticket 事务。
+
+### Socket.IO
+
+Socket.IO namespace 为 `http://localhost:3000/chat`。连接可在 `handshake.auth.token` 传入原始 Access Token，也可传入 `Bearer <token>`；兼容标准 `Authorization: Bearer <token>` 请求头。服务端验证 JWT 的 issuer/audience、Redis 登录会话和用户状态，失败时在握手阶段拒绝，不接受客户端提供的 `user_id`。
+
+客户端事件：
+
+| 事件                | Payload                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| `chat:join`         | `{ "conversation_id": "conversation_..." }`                                                  |
+| `chat:leave`        | `{ "conversation_id": "conversation_..." }`                                                  |
+| `message:send`      | `{ "conversation_id": "conversation_...", "message": { "type": "TEXT", "content": "..." } }` |
+| `conversation:read` | `{ "conversation_id": "conversation_...", "read": { "message_id": "message_..." } }`         |
+
+服务端事件：
+
+| 事件                   | Payload                                                  |
+| ---------------------- | -------------------------------------------------------- |
+| `message:new`          | `{ "type", "conversation_id", "message" }`               |
+| `message:recalled`     | `{ "type", "conversation_id", "message" }`               |
+| `conversation:read`    | `{ "type", "conversation_id", "user_id", "message_id" }` |
+| `conversation:updated` | `{ "type", "conversation_id", "updated_at" }`            |
+| `error`                | `{ "error": { "status_code", "message" } }`              |
+
+每个会话使用服务端房间 `conversation:{conversation_id}`。手动加入和重连自动恢复房间都会查询当前 `ConversationMember` 权限；家庭成员离开后，其已有 Socket 会被移出该家庭房间。HTTP 和 Socket 发送、已读逻辑都复用同一 `ChatService`。当前实时事件仅支持单实例 Nest 进程；横向扩容时需接入 Socket.IO Redis Adapter，不能假设本地事件总线跨实例可用。
 
 ## 开发与部署方式
 

@@ -1,4 +1,10 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { type TicketStyle } from '@prisma/client';
 
 import { FamiliesService } from '../families/families.service';
@@ -36,6 +42,7 @@ export interface TicketFolderResponse {
 export class TicketsService {
   constructor(
     private readonly ticketRepository: TicketRepository,
+    @Inject(forwardRef(() => FamiliesService))
     private readonly familiesService: FamiliesService,
   ) {}
 

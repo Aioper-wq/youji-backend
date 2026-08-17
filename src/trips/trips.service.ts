@@ -8,6 +8,7 @@ import {
 import { FamilyRole, Prisma, TripTaskEventType, TripTaskStatus } from '@prisma/client';
 
 import { generatePublicId } from '../common/utils/public-id.util';
+import { ChatService, type FamilySystemEvent } from '../chat/chat.service';
 import { ExplorersService } from '../explorers/explorers.service';
 import { FamiliesService } from '../families/families.service';
 import { TasksService } from '../tasks/tasks.service';
@@ -51,6 +52,7 @@ export class TripsService {
     private readonly explorersService: ExplorersService,
     private readonly familiesService: FamiliesService,
     private readonly completionService: CompletionService,
+    private readonly chatService: ChatService,
   ) {}
 
   async createTrip(
@@ -109,7 +111,9 @@ export class TripsService {
           },
         },
       );
-      return this.toResponse(trip);
+      const response = this.toResponse(trip);
+      await this.notifyFamilyTripEvent(response, 'TRIP_CREATED');
+      return response;
     } catch (error: unknown) {
       if (idempotencyKey && this.isIdempotencyConflict(error)) {
         const existing = await this.tripRepository.findByUserAndIdempotencyKey(
@@ -153,7 +157,9 @@ export class TripsService {
       ),
     );
 
-    return this.toResponse(updatedTrip);
+    const response = this.toResponse(updatedTrip);
+    await this.notifyFamilyTripEvent(response, 'TRIP_DATE_CHANGED');
+    return response;
   }
 
   async postponeTrip(
@@ -181,7 +187,9 @@ export class TripsService {
       ),
     );
 
-    return this.toResponse(updatedTrip);
+    const response = this.toResponse(updatedTrip);
+    await this.notifyFamilyTripEvent(response, 'TRIP_POSTPONED');
+    return response;
   }
 
   async startTrip(userId: string, tripTaskId: string): Promise<TripResponse> {
@@ -202,15 +210,28 @@ export class TripsService {
       ),
     );
 
-    return this.toResponse(updatedTrip);
+    const response = this.toResponse(updatedTrip);
+    await this.notifyFamilyTripEvent(response, 'TRIP_STARTED');
+    return response;
   }
 
-  completeTrip(
+  async completeTrip(
     userId: string,
     tripTaskId: string,
     dto: CompleteTripDto,
   ): Promise<CompletionResponse> {
-    return this.completionService.completeTrip(userId, tripTaskId, dto);
+    const trip = await this.requireManageableTrip(userId, tripTaskId);
+    const emitsCompletionEvent = trip.status === TripTaskStatus.IN_PROGRESS;
+    const result = await this.completionService.completeTrip(userId, tripTaskId, dto);
+    if (emitsCompletionEvent) {
+      await this.chatService.notifyFamilyTripEventBestEffort(trip.familyId, 'TRIP_COMPLETED', {
+        trip_task_id: trip.tripTaskId,
+        task_title: trip.task.title,
+        status: result.status,
+        completed_at: result.ticket.completed_at.toISOString(),
+      });
+    }
+    return result;
   }
 
   async cancelTrip(userId: string, tripTaskId: string): Promise<TripResponse> {
@@ -235,7 +256,9 @@ export class TripsService {
       ),
     );
 
-    return this.toResponse(updatedTrip);
+    const response = this.toResponse(updatedTrip);
+    await this.notifyFamilyTripEvent(response, 'TRIP_CANCELLED');
+    return response;
   }
 
   private async requireAccessibleTrip(userId: string, tripTaskId: string): Promise<TripDetail> {
@@ -339,6 +362,23 @@ export class TripsService {
     }
 
     throw new ConflictException('行程公开标识生成冲突，请重试');
+  }
+
+  private async notifyFamilyTripEvent(
+    trip: TripResponse,
+    event: Exclude<
+      FamilySystemEvent,
+      'FAMILY_MEMBER_JOINED' | 'FAMILY_MEMBER_LEFT' | 'TRIP_COMPLETED'
+    >,
+  ): Promise<void> {
+    await this.chatService.notifyFamilyTripEventBestEffort(trip.family?.family_id ?? null, event, {
+      trip_task_id: trip.trip_task_id,
+      task_title: trip.task.title,
+      status: trip.status,
+      planned_date: this.formatDateOnly(trip.planned_date),
+      start_time: trip.start_time?.toISOString() ?? null,
+      cancelled_at: trip.cancelled_at?.toISOString() ?? null,
+    });
   }
 
   private toResponse(trip: TripDetail): TripResponse {

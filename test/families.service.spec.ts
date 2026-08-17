@@ -79,11 +79,15 @@ describe('FamiliesService', () => {
   const userRepository = {
     findActiveByUserId: jest.fn(),
   } as unknown as UserRepository;
+  const chatService = {
+    publishFamilyMemberJoined: jest.fn(),
+    publishFamilyMemberLeft: jest.fn(),
+  };
   let service: FamiliesService;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new FamiliesService(familyRepository, userRepository);
+    service = new FamiliesService(familyRepository, userRepository, chatService as never);
   });
 
   it('creates a family with the requesting user as owner', async () => {

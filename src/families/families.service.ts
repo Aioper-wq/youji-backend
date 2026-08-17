@@ -2,11 +2,15 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import { FamilyRole, type FamilyMember } from '@prisma/client';
 
+import { ChatService } from '../chat/chat.service';
 import { UserRepository } from '../users/repositories/user.repository';
 import { AddFamilyMemberDto } from './dto/add-family-member.dto';
 import { CreateFamilyDto } from './dto/create-family.dto';
@@ -31,9 +35,12 @@ export interface FamilyResponse {
 
 @Injectable()
 export class FamiliesService {
+  private readonly logger = new Logger(FamiliesService.name);
+
   constructor(
     private readonly familyRepository: FamilyRepository,
     private readonly userRepository: UserRepository,
+    @Inject(forwardRef(() => ChatService)) private readonly chatService: ChatService,
   ) {}
 
   async createFamily(userId: string, dto: CreateFamilyDto): Promise<FamilyResponse> {
@@ -106,7 +113,39 @@ export class FamiliesService {
       role: dto.role,
     });
 
+    await this.notifyChatBestEffort(() =>
+      this.chatService.publishFamilyMemberJoined(family.id, targetUser.id, dto.role),
+    );
+
     return this.toResponse(addedFamily);
+  }
+
+  async removeMemberFromCurrentFamily(
+    userId: string,
+    targetPublicUserId: string,
+  ): Promise<FamilyResponse> {
+    const family = await this.requireCurrentFamily(userId);
+    const operator = await this.assertRole(family.id, userId, [FamilyRole.OWNER, FamilyRole.ADMIN]);
+    const targetUser = await this.userRepository.findActiveByUserId(targetPublicUserId);
+    if (!targetUser) {
+      throw new NotFoundException('待移除用户不存在或不可用');
+    }
+    const membership = await this.familyRepository.findActiveMembership(family.id, targetUser.id);
+    if (!membership) {
+      throw new NotFoundException('用户不属于当前家庭');
+    }
+    if (membership.role === FamilyRole.OWNER) {
+      throw new ForbiddenException('不能通过成员接口移除家庭所有者');
+    }
+    if (operator.role === FamilyRole.ADMIN && membership.role === FamilyRole.ADMIN) {
+      throw new ForbiddenException('管理员不能移除管理员');
+    }
+
+    const updatedFamily = await this.familyRepository.removeMember(family.id, targetUser.id);
+    await this.notifyChatBestEffort(() =>
+      this.chatService.publishFamilyMemberLeft(family.id, targetUser.id),
+    );
+    return this.toResponse(updatedFamily);
   }
 
   async assertActiveMembership(familyId: string, userId: string): Promise<FamilyMember> {
@@ -156,5 +195,15 @@ export class FamiliesService {
         joined_at: member.joinedAt,
       })),
     };
+  }
+
+  private async notifyChatBestEffort(operation: () => Promise<void>): Promise<void> {
+    try {
+      await operation();
+    } catch (error: unknown) {
+      this.logger.warn(
+        `家庭聊天同步失败：${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+    }
   }
 }

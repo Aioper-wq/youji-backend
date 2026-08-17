@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -57,6 +59,7 @@ export interface RecordResponse {
 export class RecordsService {
   constructor(
     private readonly recordRepository: RecordRepository,
+    @Inject(forwardRef(() => FamiliesService))
     private readonly familiesService: FamiliesService,
   ) {}
 

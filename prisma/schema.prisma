@@ -210,6 +210,28 @@ enum FavoriteTargetType {
   POST
 }
 
+enum ConversationType {
+  DIRECT
+  FAMILY
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  TASK_CARD
+  RECORD_CARD
+  TICKET_CARD
+  BADGE_CARD
+  SERIES_CARD
+  SYSTEM
+}
+
+enum MessageStatus {
+  SENT
+  RECALLED
+  DELETED
+}
+
 model User {
   id              String     @id @default(uuid()) @db.Uuid
   userId          String     @unique @map("user_id") @db.VarChar(32)
@@ -227,31 +249,36 @@ model User {
   lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(6)
   deletedAt       DateTime?  @map("deleted_at") @db.Timestamptz(6)
 
-  ownedFamilies          Family[]           @relation("FamilyOwner")
-  memberships            FamilyMember[]     @relation("FamilyMemberUser")
-  explorers              ExplorerProfile[]  @relation("ExplorerProfileUser")
-  currentFamily          Family?            @relation("CurrentFamily", fields: [currentFamilyId], references: [id], onDelete: SetNull)
-  tripTasks              TripTask[]         @relation("TripTaskUser")
-  createdTripTasks       TripTask[]         @relation("TripTaskCreator")
-  tripTaskEvents         TripTaskEvent[]    @relation("TripTaskEventOperator")
-  records                Record[]           @relation("RecordUser")
-  createdRecords         Record[]           @relation("RecordCreator")
-  recordNotes            RecordNote[]       @relation("RecordNoteAuthor")
-  uploadedMedia          RecordMedia[]      @relation("RecordMediaUploader")
-  tickets                TicketStub[]       @relation("TicketUser")
-  ticketFolder           TicketFolder?
-  seriesProgresses       SeriesProgress[]
-  userBadges             UserBadge[]
-  communityPosts         CommunityPost[]    @relation("CommunityPostAuthor")
-  sentFriendRequests     FriendRequest[]    @relation("FriendRequestSender")
-  receivedFriendRequests FriendRequest[]    @relation("FriendRequestReceiver")
-  friendshipsAsUser      Friend[]           @relation("FriendUser")
-  friendshipsAsFriend    Friend[]           @relation("FriendPeer")
-  blocksInitiated        Block[]            @relation("Blocker")
-  blockedBy              Block[]            @relation("BlockedUser")
-  communityLikes         CommunityLike[]
-  communityComments      CommunityComment[] @relation("CommunityCommentAuthor")
-  favorites              Favorite[]
+  ownedFamilies               Family[]             @relation("FamilyOwner")
+  memberships                 FamilyMember[]       @relation("FamilyMemberUser")
+  explorers                   ExplorerProfile[]    @relation("ExplorerProfileUser")
+  currentFamily               Family?              @relation("CurrentFamily", fields: [currentFamilyId], references: [id], onDelete: SetNull)
+  tripTasks                   TripTask[]           @relation("TripTaskUser")
+  createdTripTasks            TripTask[]           @relation("TripTaskCreator")
+  tripTaskEvents              TripTaskEvent[]      @relation("TripTaskEventOperator")
+  records                     Record[]             @relation("RecordUser")
+  createdRecords              Record[]             @relation("RecordCreator")
+  recordNotes                 RecordNote[]         @relation("RecordNoteAuthor")
+  uploadedMedia               RecordMedia[]        @relation("RecordMediaUploader")
+  tickets                     TicketStub[]         @relation("TicketUser")
+  ticketFolder                TicketFolder?
+  seriesProgresses            SeriesProgress[]
+  userBadges                  UserBadge[]
+  communityPosts              CommunityPost[]      @relation("CommunityPostAuthor")
+  sentFriendRequests          FriendRequest[]      @relation("FriendRequestSender")
+  receivedFriendRequests      FriendRequest[]      @relation("FriendRequestReceiver")
+  friendshipsAsUser           Friend[]             @relation("FriendUser")
+  friendshipsAsFriend         Friend[]             @relation("FriendPeer")
+  blocksInitiated             Block[]              @relation("Blocker")
+  blockedBy                   Block[]              @relation("BlockedUser")
+  communityLikes              CommunityLike[]
+  communityComments           CommunityComment[]   @relation("CommunityCommentAuthor")
+  favorites                   Favorite[]
+  conversationMemberships     ConversationMember[]
+  directConversationsAsFirst  Conversation[]       @relation("DirectConversationFirst")
+  directConversationsAsSecond Conversation[]       @relation("DirectConversationSecond")
+  sentMessages                Message[]            @relation("MessageSender")
+  messageUserStates           MessageUserState[]
 
   @@index([status, deletedAt])
   @@map("users")
@@ -274,6 +301,7 @@ model Family {
   tripTasks    TripTask[]
   records      Record[]
   tickets      TicketStub[]
+  conversation Conversation?     @relation("FamilyConversation")
 
   @@index([ownerUserId])
   @@index([status, deletedAt])
@@ -923,4 +951,88 @@ model Favorite {
   @@unique([userId, targetType, targetId])
   @@index([userId, createdAt])
   @@map("favorites")
+}
+
+model Conversation {
+  id               String           @id @default(uuid()) @db.Uuid
+  conversationId   String           @unique @map("conversation_id") @db.VarChar(40)
+  type             ConversationType
+  familyId         String?          @unique @map("family_id") @db.Uuid
+  directUserId     String?          @map("direct_user_id") @db.Uuid
+  directPeerUserId String?          @map("direct_peer_user_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz(6)
+
+  family         Family?              @relation("FamilyConversation", fields: [familyId], references: [id], onDelete: Cascade)
+  directUser     User?                @relation("DirectConversationFirst", fields: [directUserId], references: [id], onDelete: Cascade)
+  directPeerUser User?                @relation("DirectConversationSecond", fields: [directPeerUserId], references: [id], onDelete: Cascade)
+  members        ConversationMember[]
+  messages       Message[]
+
+  @@unique([directUserId, directPeerUserId])
+  @@index([type, deletedAt])
+  @@index([familyId, type])
+  @@map("conversations")
+}
+
+model ConversationMember {
+  id                String      @id @default(uuid()) @db.Uuid
+  conversationId    String      @map("conversation_id") @db.Uuid
+  userId            String      @map("user_id") @db.Uuid
+  role              FamilyRole?
+  lastReadMessageId String?     @map("last_read_message_id") @db.Uuid
+  lastReadAt        DateTime?   @map("last_read_at") @db.Timestamptz(6)
+  joinedAt          DateTime    @default(now()) @map("joined_at") @db.Timestamptz(6)
+  leftAt            DateTime?   @map("left_at") @db.Timestamptz(6)
+  muted             Boolean     @default(false)
+  deletedAt         DateTime?   @map("deleted_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId, deletedAt, leftAt])
+  @@index([conversationId, userId])
+  @@map("conversation_members")
+}
+
+model Message {
+  id               String        @id @default(uuid()) @db.Uuid
+  messageId        String        @unique @map("message_id") @db.VarChar(32)
+  conversationId   String        @map("conversation_id") @db.Uuid
+  senderUserId     String?       @map("sender_user_id") @db.Uuid
+  type             MessageType
+  textContent      String?       @map("text_content") @db.VarChar(2000)
+  payloadJson      Json?         @map("payload_json")
+  replyToMessageId String?       @map("reply_to_message_id") @db.Uuid
+  status           MessageStatus @default(SENT)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt        DateTime?     @map("deleted_at") @db.Timestamptz(6)
+
+  conversation Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User?              @relation("MessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
+  replyTo      Message?           @relation("MessageReplies", fields: [replyToMessageId], references: [id], onDelete: SetNull)
+  replies      Message[]          @relation("MessageReplies")
+  userStates   MessageUserState[]
+
+  @@index([conversationId, createdAt, id])
+  @@index([senderUserId, createdAt])
+  @@index([replyToMessageId])
+  @@map("messages")
+}
+
+model MessageUserState {
+  id        String   @id @default(uuid()) @db.Uuid
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  hiddenAt  DateTime @default(now()) @map("hidden_at") @db.Timestamptz(6)
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@index([userId, hiddenAt])
+  @@map("message_user_states")
 }

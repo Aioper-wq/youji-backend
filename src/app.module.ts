@@ -6,6 +6,7 @@ import { AppController } from './app.controller';
 import { AchievementsModule } from './achievements/achievements.module';
 import { AuthModule } from './auth/auth.module';
 import { CommunityModule } from './community/community.module';
+import { ChatModule } from './chat/chat.module';
 import { RequestContextMiddleware } from './common/logger/request-context.middleware';
 import { envValidationSchema } from './config/env.validation';
 import { ExplorersModule } from './explorers/explorers.module';
@@ -62,6 +63,7 @@ import { TicketsModule } from './tickets/tickets.module';
     CommunityModule,
     FavoritesModule,
     ProfilesModule,
+    ChatModule,
   ],
   controllers: [AppController],
 })

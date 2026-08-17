@@ -19,7 +19,6 @@ export class AccessTokenGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<RequestWithContext>();
     const token = this.extractBearerToken(request.headers.authorization);
-
     try {
       const payload = await this.jwtService.verifyAsync<TokenPayload>(token, {
         secret: this.configService.getOrThrow<string>('JWT_SECRET'),
