@@ -41,8 +41,6 @@ export interface RecordResponse {
   media: Array<{
     media_id: string;
     media_type: RecordMediaType;
-    object_key: string;
-    thumbnail_key: string | null;
     width: number | null;
     height: number | null;
     size: number | null;
@@ -96,12 +94,18 @@ export class RecordsService {
     return this.toResponse(await this.recordRepository.update(record.id, data));
   }
 
-  private async requireAccessibleRecord(userId: string, recordId: string): Promise<RecordDetail> {
+  async requireAccessibleRecord(userId: string, recordId: string): Promise<RecordDetail> {
     const record = await this.recordRepository.findActiveByRecordId(recordId);
     if (!record) {
       throw new NotFoundException('探索记录不存在或已删除');
     }
     await this.assertCanView(record, userId);
+    return record;
+  }
+
+  async requireManageableRecord(userId: string, recordId: string): Promise<RecordDetail> {
+    const record = await this.requireAccessibleRecord(userId, recordId);
+    await this.assertCanManage(record, userId);
     return record;
   }
 
@@ -167,8 +171,6 @@ export class RecordsService {
       media: record.media.map((media) => ({
         media_id: media.mediaId,
         media_type: media.mediaType,
-        object_key: media.objectKey,
-        thumbnail_key: media.thumbnailKey,
         width: media.width,
         height: media.height,
         size: media.size,

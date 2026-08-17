@@ -9,6 +9,7 @@ import { RecordsModule } from '../records/records.module';
 import { TasksModule } from '../tasks/tasks.module';
 import { TicketsModule } from '../tickets/tickets.module';
 import { UsersModule } from '../users/users.module';
+import { MediaModule } from '../media/media.module';
 import {
   ChatController,
   FamilyConversationController,
@@ -21,13 +22,14 @@ import { ChatRepository } from './repositories/chat.repository';
 
 @Module({
   imports: [
-    AuthModule,
+    forwardRef(() => AuthModule),
     forwardRef(() => FamiliesModule),
-    FriendsModule,
-    UsersModule,
+    forwardRef(() => FriendsModule),
+    forwardRef(() => UsersModule),
     forwardRef(() => RecordsModule),
     forwardRef(() => TicketsModule),
-    TasksModule,
+    forwardRef(() => TasksModule),
+    forwardRef(() => MediaModule),
     JwtModule.register({}),
   ],
   controllers: [ChatController, MessagesController, FamilyConversationController],

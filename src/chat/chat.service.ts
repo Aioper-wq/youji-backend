@@ -14,6 +14,7 @@ import { generatePublicId } from '../common/utils/public-id.util';
 import { FamiliesService } from '../families/families.service';
 import { FamilyRepository } from '../families/repositories/family.repository';
 import { FriendsService } from '../friends/friends.service';
+import { MediaService } from '../media/media.service';
 import { RecordRepository } from '../records/repositories/record.repository';
 import { RecordsService } from '../records/records.service';
 import { TaskRepository } from '../tasks/repositories/task.repository';
@@ -112,6 +113,8 @@ export class ChatService {
     private readonly ticketsService: TicketsService,
     private readonly ticketRepository: TicketRepository,
     private readonly taskRepository: TaskRepository,
+    @Inject(forwardRef(() => MediaService))
+    private readonly mediaService: MediaService,
     private readonly realtimeEvents: ChatRealtimeEventsService,
   ) {}
 
@@ -130,6 +133,11 @@ export class ChatService {
   async getConversation(userId: string, conversationId: string): Promise<ConversationResponse> {
     const [conversation] = await this.requireConversationMember(userId, conversationId);
     return this.toConversationResponse(conversation, userId);
+  }
+
+  async assertCanSendToConversation(userId: string, conversationId: string): Promise<void> {
+    const [conversation] = await this.requireConversationMember(userId, conversationId);
+    await this.assertCanSend(conversation, userId);
   }
 
   async createDirectConversation(
@@ -215,7 +223,7 @@ export class ChatService {
       conversation.id,
       dto.reply_to_message_id,
     );
-    const content = await this.resolveMessageContent(userId, dto);
+    const content = await this.resolveMessageContent(userId, conversation.conversationId, dto);
     const message = await this.chatRepository.createMessage({
       messageId: generatePublicId('message'),
       conversationId: conversation.id,
@@ -223,6 +231,7 @@ export class ChatService {
       type: dto.type,
       ...(content.textContent ? { textContent: content.textContent } : {}),
       ...(content.payloadJson ? { payloadJson: content.payloadJson } : {}),
+      ...(content.mediaAssetId ? { mediaAssetId: content.mediaAssetId } : {}),
       ...(replyToMessageId ? { replyToMessageId } : {}),
     });
     const response = this.toMessageResponse(message);
@@ -492,8 +501,13 @@ export class ChatService {
 
   private async resolveMessageContent(
     userId: string,
+    conversationId: string,
     dto: SendMessageDto,
-  ): Promise<{ textContent?: string; payloadJson?: Prisma.InputJsonObject }> {
+  ): Promise<{
+    textContent?: string;
+    payloadJson?: Prisma.InputJsonObject;
+    mediaAssetId?: string;
+  }> {
     if (dto.type === MessageType.SYSTEM) {
       throw new ForbiddenException('SYSTEM 消息只能由服务端创建');
     }
@@ -505,33 +519,28 @@ export class ChatService {
       if (/<[^>]+>/.test(content)) {
         throw new BadRequestException('TEXT 消息仅支持纯文本，不接受 HTML 标签');
       }
-      if (dto.target_id || dto.image) {
+      if (dto.target_id || dto.media_id) {
         throw new BadRequestException('TEXT 消息不能携带卡片或图片载荷');
       }
       return { textContent: content };
     }
     if (dto.type === MessageType.IMAGE) {
-      if (!dto.image || dto.target_id || dto.content) {
-        throw new BadRequestException('IMAGE 消息必须提交图片元数据，且不能携带正文或卡片');
+      if (!dto.media_id || dto.target_id || dto.content) {
+        throw new BadRequestException(
+          'IMAGE 消息必须提交已完成的 CHAT media_id，且不能携带正文或卡片',
+        );
       }
-      this.assertObjectKey(dto.image.object_key, 'image.object_key');
-      if (dto.image.thumbnail_key) {
-        this.assertObjectKey(dto.image.thumbnail_key, 'image.thumbnail_key');
-      }
+      const image = await this.mediaService.buildChatImagePayload(
+        userId,
+        conversationId,
+        dto.media_id,
+      );
       return {
-        payloadJson: {
-          target_type: 'IMAGE',
-          object_key: dto.image.object_key.trim(),
-          ...(dto.image.thumbnail_key ? { thumbnail_key: dto.image.thumbnail_key.trim() } : {}),
-          ...(dto.image.width !== undefined ? { width: dto.image.width } : {}),
-          ...(dto.image.height !== undefined ? { height: dto.image.height } : {}),
-          ...(dto.image.size !== undefined ? { size: dto.image.size } : {}),
-          ...(dto.image.mime_type ? { mime_type: dto.image.mime_type.trim() } : {}),
-          snapshot_at: new Date().toISOString(),
-        },
+        payloadJson: image.payload as Prisma.InputJsonObject,
+        mediaAssetId: image.mediaAssetId,
       };
     }
-    if (!CARD_TYPES.has(dto.type) || !dto.target_id || dto.content || dto.image) {
+    if (!CARD_TYPES.has(dto.type) || !dto.target_id || dto.content || dto.media_id) {
       throw new BadRequestException('卡片消息必须只提交 type 与 target_id');
     }
     return { payloadJson: await this.buildCardSnapshot(userId, dto.type, dto.target_id) };

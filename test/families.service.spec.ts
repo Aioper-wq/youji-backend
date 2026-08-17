@@ -22,6 +22,7 @@ const owner: User = {
   email: null,
   passwordHash: '$argon2id$test',
   avatar: null,
+  avatarMediaAssetId: null,
   nickname: '家庭所有者',
   signature: null,
   status: UserStatus.ACTIVE,

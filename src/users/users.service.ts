@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { User } from '@prisma/client';
 
+import { MediaService } from '../media/media.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UserRepository } from './repositories/user.repository';
 
@@ -9,6 +10,8 @@ export interface UserProfileResponse {
   phone: string | null;
   email: string | null;
   avatar: string | null;
+  avatar_media_id: string | null;
+  avatar_url_expires_at: Date | null;
   nickname: string;
   signature: string | null;
   current_family_id: string | null;
@@ -19,7 +22,10 @@ export interface UserProfileResponse {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly userRepository: UserRepository) {}
+  constructor(
+    private readonly userRepository: UserRepository,
+    private readonly mediaService: MediaService,
+  ) {}
 
   async getCurrentUser(userId: string): Promise<UserProfileResponse> {
     const user = await this.userRepository.findById(userId);
@@ -37,8 +43,13 @@ export class UsersService {
       throw new NotFoundException('用户不存在');
     }
 
+    const avatarMediaAssetId = dto.avatar_media_id
+      ? await this.mediaService.assertAvatarMedia(userId, dto.avatar_media_id)
+      : undefined;
     const data = {
-      ...(dto.avatar !== undefined ? { avatar: dto.avatar || null } : {}),
+      ...(avatarMediaAssetId
+        ? { avatar: null, avatarMediaAsset: { connect: { id: avatarMediaAssetId } } }
+        : {}),
       ...(dto.nickname !== undefined ? { nickname: dto.nickname } : {}),
       ...(dto.signature !== undefined ? { signature: dto.signature || null } : {}),
     };
@@ -55,12 +66,17 @@ export class UsersService {
     return this.toProfileResponse(user);
   }
 
-  toProfileResponse(user: User): UserProfileResponse {
+  async toProfileResponse(user: User): Promise<UserProfileResponse> {
+    const avatar = user.avatarMediaAssetId
+      ? await this.mediaService.getAvatarReadAccess(user.id, user.avatarMediaAssetId)
+      : null;
     return {
       user_id: user.userId,
       phone: user.phone,
       email: user.email,
-      avatar: user.avatar,
+      avatar: avatar?.signed_url ?? null,
+      avatar_media_id: avatar?.media_id ?? null,
+      avatar_url_expires_at: avatar?.expires_at ?? null,
       nickname: user.nickname,
       signature: user.signature,
       current_family_id: user.currentFamilyId,

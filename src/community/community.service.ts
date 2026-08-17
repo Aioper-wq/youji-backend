@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,15 +17,13 @@ import {
 
 import { generatePublicId } from '../common/utils/public-id.util';
 import { FriendsService } from '../friends/friends.service';
+import { MediaService } from '../media/media.service';
 import { RecordRepository } from '../records/repositories/record.repository';
 import { RecordsService } from '../records/records.service';
 import { TicketRepository } from '../tickets/repositories/ticket.repository';
 import { TicketsService } from '../tickets/tickets.service';
 import { CreateCommunityCommentDto } from './dto/create-community-comment.dto';
-import {
-  CreateCommunityPostDto,
-  type CreateCommunityMediaDto,
-} from './dto/create-community-post.dto';
+import { CreateCommunityPostDto } from './dto/create-community-post.dto';
 import { ListCommunityPostsQueryDto } from './dto/list-community-posts-query.dto';
 import { UpdateCommunityPostDto } from './dto/update-community-post.dto';
 import {
@@ -41,8 +41,6 @@ export interface CommunityAuthorResponse {
 export interface CommunityMediaResponse {
   media_id: string;
   media_type: CommunityPostDetail['media'][number]['mediaType'];
-  object_key: string;
-  thumbnail_key: string | null;
   watermark_required: true;
   width: number | null;
   height: number | null;
@@ -87,8 +85,6 @@ export interface CommunityCommentResponse {
   updated_at: Date;
 }
 
-type CommunityMediaCreateInput = Prisma.CommunityMediaCreateWithoutPostInput;
-
 @Injectable()
 export class CommunityService {
   constructor(
@@ -98,11 +94,12 @@ export class CommunityService {
     private readonly ticketsService: TicketsService,
     private readonly ticketRepository: TicketRepository,
     private readonly friendsService: FriendsService,
+    @Inject(forwardRef(() => MediaService))
+    private readonly mediaService: MediaService,
   ) {}
 
   async createPost(userId: string, dto: CreateCommunityPostDto): Promise<CommunityPostResponse> {
     this.assertSourceShape(dto);
-    this.assertDirectMedia(dto);
 
     const postId = generatePublicId('post');
     const baseData: Prisma.CommunityPostCreateInput = {
@@ -115,7 +112,39 @@ export class CommunityService {
     };
 
     const data = await this.resolveSourceData(userId, postId, dto, baseData);
-    return this.toPostResponse(await this.communityRepository.createPost(data));
+    const requiresMediaCopy = dto.source_type === CommunitySourceType.RECORD;
+    const post = await this.communityRepository.createPost({
+      ...data,
+      ...(requiresMediaCopy ? { status: CommunityPostStatus.PROCESSING } : {}),
+    });
+
+    if (!requiresMediaCopy) {
+      return this.toPostResponse(post);
+    }
+
+    const record = await this.recordRepository.findActiveByRecordId(dto.source_record_id as string);
+    if (!record) {
+      throw new NotFoundException('探索记录不存在或已删除');
+    }
+    try {
+      await this.mediaService.createCommunityCopies(
+        userId,
+        post.author.userId,
+        { id: post.id, postId: post.postId },
+        record.media,
+      );
+      return this.toPostResponse(
+        await this.communityRepository.updatePost(post.id, {
+          status: CommunityPostStatus.PUBLISHED,
+        }),
+      );
+    } catch (error: unknown) {
+      await this.communityRepository.updatePost(post.id, {
+        status: CommunityPostStatus.HIDDEN,
+        hiddenReason: '社区图片处理失败',
+      });
+      throw error;
+    }
   }
 
   async listPosts(
@@ -182,6 +211,7 @@ export class CommunityService {
       throw new ForbiddenException('只有帖子作者可以删除社区内容');
     }
     await this.communityRepository.deletePost(post.id);
+    await this.mediaService.deleteCommunityAssetsBestEffort(post.id);
     return { deleted: true };
   }
 
@@ -293,9 +323,6 @@ export class CommunityService {
       placeNameSnapshot: record.place.name,
       explorerNameSnapshot: record.explorer.name,
       completedAtSnapshot: record.completedDate,
-      media: {
-        create: record.media.map((media) => this.copyRecordMedia(postId, media)),
-      },
     };
   }
 
@@ -368,60 +395,7 @@ export class CommunityService {
     dto: CreateCommunityPostDto,
     baseData: Prisma.CommunityPostCreateInput,
   ): Prisma.CommunityPostCreateInput {
-    return {
-      ...baseData,
-      media: dto.media?.length
-        ? { create: dto.media.map((media) => this.toDirectMedia(media)) }
-        : undefined,
-    };
-  }
-
-  private copyRecordMedia(
-    postId: string,
-    media: Awaited<ReturnType<RecordRepository['findActiveByRecordId']>> extends infer T
-      ? T extends { media: Array<infer M> }
-        ? M
-        : never
-      : never,
-  ): CommunityMediaCreateInput {
-    const mediaId = generatePublicId('cmedia');
-    return {
-      mediaId,
-      mediaType: media.mediaType,
-      sourceRecordMedia: { connect: { id: media.id } },
-      objectKey: this.buildCommunityObjectKey(postId, mediaId, media.objectKey),
-      ...(media.thumbnailKey
-        ? {
-            thumbnailKey: this.buildCommunityObjectKey(
-              postId,
-              mediaId,
-              media.thumbnailKey,
-              'thumb',
-            ),
-          }
-        : {}),
-      watermarkRequired: true,
-      ...(media.width !== null ? { width: media.width } : {}),
-      ...(media.height !== null ? { height: media.height } : {}),
-      ...(media.size !== null ? { size: media.size } : {}),
-      ...(media.mimeType !== null ? { mimeType: media.mimeType } : {}),
-      sort: media.sort,
-    };
-  }
-
-  private toDirectMedia(media: CreateCommunityMediaDto): CommunityMediaCreateInput {
-    return {
-      mediaId: generatePublicId('cmedia'),
-      mediaType: media.media_type,
-      objectKey: media.object_key.trim(),
-      ...(media.thumbnail_key ? { thumbnailKey: media.thumbnail_key.trim() } : {}),
-      watermarkRequired: true,
-      ...(media.width !== undefined ? { width: media.width } : {}),
-      ...(media.height !== undefined ? { height: media.height } : {}),
-      ...(media.size !== undefined ? { size: media.size } : {}),
-      ...(media.mime_type ? { mimeType: media.mime_type.trim() } : {}),
-      sort: media.sort,
-    };
+    return baseData;
   }
 
   private async requireActivePost(postId: string): Promise<CommunityPostDetail> {
@@ -465,58 +439,13 @@ export class CommunityService {
     };
     if (!expectedByType[dto.source_type] || sources.length !== 1) {
       if (dto.source_type === CommunitySourceType.DIRECT && sources.length === 0) {
-        if (!dto.title && !dto.content && !dto.media?.length) {
+        if (!dto.title && !dto.content) {
           throw new BadRequestException('直接发布至少需要标题、正文或媒体');
         }
         return;
       }
       throw new BadRequestException('来源类型与来源标识必须一一对应');
     }
-  }
-
-  private assertDirectMedia(dto: CreateCommunityPostDto): void {
-    const sorts = new Set<number>();
-    for (const media of dto.media ?? []) {
-      if (sorts.has(media.sort)) {
-        throw new ConflictException('媒体排序值不能重复');
-      }
-      sorts.add(media.sort);
-      this.assertCommunityObjectKey(media.object_key, 'object_key');
-      if (media.thumbnail_key) {
-        this.assertCommunityObjectKey(media.thumbnail_key, 'thumbnail_key');
-      }
-    }
-    if (dto.source_type !== CommunitySourceType.DIRECT && dto.media?.length) {
-      throw new BadRequestException('来源发布的媒体由服务端创建社区副本，不能附加原始媒体');
-    }
-  }
-
-  private assertCommunityObjectKey(value: string, field: string): void {
-    const key = value.trim();
-    if (
-      !key ||
-      !key.startsWith('community/') ||
-      key.startsWith('/') ||
-      key.startsWith('~') ||
-      key.includes('\\') ||
-      key.includes('..') ||
-      /^[a-z][a-z0-9+.-]*:/i.test(key)
-    ) {
-      throw new ConflictException(
-        `${field} 必须是以 community/ 开头的安全 COS object_key，不能使用本机路径或 URL`,
-      );
-    }
-  }
-
-  private buildCommunityObjectKey(
-    postId: string,
-    mediaId: string,
-    sourceObjectKey: string,
-    variant?: 'thumb',
-  ): string {
-    const filename = sourceObjectKey.split('/').at(-1) ?? '';
-    const extension = filename.match(/\.[A-Za-z0-9]{1,16}$/)?.[0] ?? '';
-    return `community/${postId}/${mediaId}${variant ? `-${variant}` : ''}${extension}`;
   }
 
   private toPostResponse(post: CommunityPostDetail): CommunityPostResponse {
@@ -537,8 +466,6 @@ export class CommunityService {
       media: post.media.map((media) => ({
         media_id: media.mediaId,
         media_type: media.mediaType,
-        object_key: media.objectKey,
-        thumbnail_key: media.thumbnailKey,
         watermark_required: true,
         width: media.width,
         height: media.height,

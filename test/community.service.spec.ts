@@ -13,6 +13,7 @@ import type {
   CommunityPostDetail,
 } from '../src/community/repositories/community.repository';
 import type { FriendsService } from '../src/friends/friends.service';
+import type { MediaService } from '../src/media/media.service';
 import type { RecordRepository } from '../src/records/repositories/record.repository';
 import type { RecordsService } from '../src/records/records.service';
 import type { TicketRepository } from '../src/tickets/repositories/ticket.repository';
@@ -73,6 +74,10 @@ describe('CommunityService', () => {
   const ticketsService = { getTicket: jest.fn() } as unknown as TicketsService;
   const ticketRepository = { findActiveByTicketId: jest.fn() } as unknown as TicketRepository;
   const friendsService = { isBlocked: jest.fn(), isFriend: jest.fn() } as unknown as FriendsService;
+  const mediaService = {
+    createCommunityCopies: jest.fn(),
+    deleteCommunityAssetsBestEffort: jest.fn(),
+  } as unknown as MediaService;
   let service: CommunityService;
 
   beforeEach(() => {
@@ -84,6 +89,7 @@ describe('CommunityService', () => {
       ticketsService,
       ticketRepository,
       friendsService,
+      mediaService,
     );
     jest.mocked(friendsService.isBlocked).mockResolvedValue(false);
     jest.mocked(friendsService.isFriend).mockResolvedValue(false);
@@ -100,6 +106,7 @@ describe('CommunityService', () => {
       media: [
         {
           id: 'c9b90b47-151c-45fa-9988-2b41cac051de',
+          mediaAssetId: 'd9b90b47-151c-45fa-9988-2b41cac051de',
           mediaType: RecordMediaType.IMAGE,
           objectKey: 'records/private/photo.jpg',
           thumbnailKey: 'records/private/photo-thumb.jpg',
@@ -112,6 +119,7 @@ describe('CommunityService', () => {
       ],
     } as never);
     jest.mocked(communityRepository.createPost).mockResolvedValue(postDetail());
+    jest.mocked(communityRepository.updatePost).mockResolvedValue(postDetail());
 
     await service.createPost(authorId, {
       source_type: CommunitySourceType.RECORD,
@@ -128,26 +136,14 @@ describe('CommunityService', () => {
         explorerNameSnapshot: '小鹿',
       }),
     );
-    if (!data?.media || !('create' in data.media)) {
-      throw new Error('Record publication should create community media');
-    }
-    const media = Array.isArray(data.media.create) ? data.media.create[0] : data.media.create;
-    expect(media?.objectKey).toMatch(/^community\/post_[A-F0-9]+\/cmedia_[A-F0-9]+\.jpg$/);
-    expect(media?.thumbnailKey).toMatch(/^community\/post_[A-F0-9]+\/cmedia_[A-F0-9]+-thumb\.jpg$/);
-    expect(media?.watermarkRequired).toBe(true);
-  });
-
-  it('never allows source media supplied by a Record publication request', async () => {
-    await expect(
-      service.createPost(authorId, {
-        source_type: CommunitySourceType.RECORD,
-        source_record_id: 'record_1234567890ABCDEF',
-        media: [
-          { media_type: RecordMediaType.IMAGE, object_key: 'community/post/new.jpg', sort: 0 },
-        ],
-      }),
-    ).rejects.toThrow('来源发布的媒体由服务端创建社区副本');
-    expect(recordRepository.findActiveByRecordId).not.toHaveBeenCalled();
+    expect(mediaService.createCommunityCopies).toHaveBeenCalledWith(
+      authorId,
+      'YJAUTHOR',
+      { id: postDetail().id, postId: postDetail().postId },
+      expect.any(Array),
+    );
+    const sourceMedia = jest.mocked(mediaService.createCommunityCopies).mock.calls[0]?.[3];
+    expect(sourceMedia?.[0]?.mediaAssetId).toEqual('d9b90b47-151c-45fa-9988-2b41cac051de');
   });
 
   it('allows a public post, a friend post for a friend, and rejects private access', async () => {

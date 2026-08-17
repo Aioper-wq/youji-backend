@@ -1,69 +1,7 @@
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CommunitySourceType, CommunityVisibility, RecordMediaType } from '@prisma/client';
-import {
-  IsArray,
-  IsEnum,
-  IsInt,
-  IsOptional,
-  IsString,
-  MaxLength,
-  Min,
-  ValidateNested,
-} from 'class-validator';
-
-export class CreateCommunityMediaDto {
-  @ApiProperty({ enum: RecordMediaType, example: RecordMediaType.IMAGE })
-  @IsEnum(RecordMediaType)
-  media_type!: RecordMediaType;
-
-  @ApiProperty({
-    example: 'community/direct/photo-01.jpg',
-    description: 'COS 兼容 object_key，不接受本机路径或 URL',
-  })
-  @IsString()
-  @MaxLength(1024)
-  object_key!: string;
-
-  @ApiPropertyOptional({ example: 'community/direct/photo-01-thumb.jpg' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(1024)
-  thumbnail_key?: string;
-
-  @ApiPropertyOptional({ example: 1200, minimum: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  width?: number;
-
-  @ApiPropertyOptional({ example: 800, minimum: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  height?: number;
-
-  @ApiPropertyOptional({ example: 10240, minimum: 0 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  size?: number;
-
-  @ApiPropertyOptional({ example: 'image/jpeg' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  mime_type?: string;
-
-  @ApiProperty({ example: 0, minimum: 0 })
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  sort!: number;
-}
+import { CommunitySourceType, CommunityVisibility } from '@prisma/client';
+import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateCommunityPostDto {
   @ApiProperty({ enum: CommunitySourceType, example: CommunitySourceType.RECORD })
@@ -118,14 +56,4 @@ export class CreateCommunityPostDto {
   @IsOptional()
   @IsEnum(CommunityVisibility)
   visibility?: CommunityVisibility;
-
-  @ApiPropertyOptional({
-    type: [CreateCommunityMediaDto],
-    description: '仅 DIRECT 帖子可提交的独立媒体元数据',
-  })
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => CreateCommunityMediaDto)
-  media?: CreateCommunityMediaDto[];
 }

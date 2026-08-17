@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 
 import { AccessTokenGuard } from '../auth/guards/access-token.guard';
@@ -10,7 +10,7 @@ import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
 
 @Module({
-  imports: [PlacesModule, UsersModule, JwtModule.register({})],
+  imports: [PlacesModule, forwardRef(() => UsersModule), JwtModule.register({})],
   controllers: [TasksController],
   providers: [TasksService, TaskRepository, AccessTokenGuard, AdminGuard],
   exports: [TasksService, TaskRepository],

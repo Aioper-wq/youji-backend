@@ -22,4 +22,17 @@ export const envValidationSchema = Joi.object({
   POSTGRES_PASSWORD: Joi.string().optional(),
   POSTGRES_DB: Joi.string().optional(),
   REDIS_PASSWORD: Joi.string().optional(),
+  TENCENT_CLOUD_SECRET_ID: Joi.string().optional(),
+  TENCENT_CLOUD_SECRET_KEY: Joi.string().optional(),
+  COS_BUCKET: Joi.string().optional(),
+  COS_REGION: Joi.string().optional(),
+  COS_PRIVATE_BUCKET: Joi.string().optional(),
+  COS_PUBLIC_BUCKET: Joi.string().optional(),
+  COS_SIGNED_URL_EXPIRES: Joi.number().integer().min(60).max(3600).default(600),
+  COS_UPLOAD_INTENT_EXPIRES: Joi.number().integer().min(60).max(3600).default(900),
+  MEDIA_IMAGE_MAX_BYTES: Joi.number()
+    .integer()
+    .min(1)
+    .max(100 * 1024 * 1024)
+    .default(20 * 1024 * 1024),
 });

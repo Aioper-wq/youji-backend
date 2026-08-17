@@ -1,55 +1,7 @@
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MessageType } from '@prisma/client';
-import {
-  IsEnum,
-  IsInt,
-  IsOptional,
-  IsString,
-  MaxLength,
-  Min,
-  ValidateNested,
-} from 'class-validator';
-
-export class SendImageMessageDto {
-  @ApiProperty({ example: 'chat/images/example.jpg', description: '安全的 COS 兼容 object_key' })
-  @IsString()
-  @MaxLength(1024)
-  object_key!: string;
-
-  @ApiPropertyOptional({ example: 'chat/images/example-thumb.jpg' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(1024)
-  thumbnail_key?: string;
-
-  @ApiPropertyOptional({ example: 1200 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  width?: number;
-
-  @ApiPropertyOptional({ example: 800 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  height?: number;
-
-  @ApiPropertyOptional({ example: 10240 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  size?: number;
-
-  @ApiPropertyOptional({ example: 'image/jpeg' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  mime_type?: string;
-}
+import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class SendMessageDto {
   @ApiProperty({ enum: MessageType, description: '客户端不能发送 SYSTEM' })
@@ -80,11 +32,11 @@ export class SendMessageDto {
   reply_to_message_id?: string;
 
   @ApiPropertyOptional({
-    type: SendImageMessageDto,
-    description: '仅 IMAGE 消息可提交；不上传真实文件',
+    example: 'media_A1B2C3D4E5F6',
+    description: '仅 IMAGE 消息可提交已完成 CHAT 媒体 ID',
   })
   @IsOptional()
-  @ValidateNested()
-  @Type(() => SendImageMessageDto)
-  image?: SendImageMessageDto;
+  @IsString()
+  @MaxLength(32)
+  media_id?: string;
 }

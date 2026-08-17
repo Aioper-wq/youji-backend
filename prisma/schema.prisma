@@ -138,6 +138,22 @@ enum RecordMediaType {
   AUDIO
 }
 
+enum MediaPurpose {
+  RECORD
+  COMMUNITY
+  CHAT
+  AVATAR
+}
+
+enum MediaStatus {
+  PENDING
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+  DELETED
+}
+
 enum TicketStyle {
   DEFAULT
   MUSEUM
@@ -185,6 +201,7 @@ enum CommunityVisibility {
 }
 
 enum CommunityPostStatus {
+  PROCESSING
   PUBLISHED
   HIDDEN
   DELETED
@@ -233,21 +250,22 @@ enum MessageStatus {
 }
 
 model User {
-  id              String     @id @default(uuid()) @db.Uuid
-  userId          String     @unique @map("user_id") @db.VarChar(32)
-  phone           String?    @unique @db.VarChar(32)
-  email           String?    @unique @db.VarChar(254)
-  passwordHash    String     @map("password_hash")
-  avatar          String?    @db.VarChar(2048)
-  nickname        String     @db.VarChar(64)
-  signature       String?    @db.VarChar(280)
-  status          UserStatus @default(ACTIVE)
-  role            UserRole   @default(USER)
-  currentFamilyId String?    @map("current_family_id") @db.Uuid
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
-  lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(6)
-  deletedAt       DateTime?  @map("deleted_at") @db.Timestamptz(6)
+  id                 String     @id @default(uuid()) @db.Uuid
+  userId             String     @unique @map("user_id") @db.VarChar(32)
+  phone              String?    @unique @db.VarChar(32)
+  email              String?    @unique @db.VarChar(254)
+  passwordHash       String     @map("password_hash")
+  avatar             String?    @db.VarChar(2048)
+  avatarMediaAssetId String?    @unique @map("avatar_media_asset_id") @db.Uuid
+  nickname           String     @db.VarChar(64)
+  signature          String?    @db.VarChar(280)
+  status             UserStatus @default(ACTIVE)
+  role               UserRole   @default(USER)
+  currentFamilyId    String?    @map("current_family_id") @db.Uuid
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lastLoginAt        DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  deletedAt          DateTime?  @map("deleted_at") @db.Timestamptz(6)
 
   ownedFamilies               Family[]             @relation("FamilyOwner")
   memberships                 FamilyMember[]       @relation("FamilyMemberUser")
@@ -279,6 +297,8 @@ model User {
   directConversationsAsSecond Conversation[]       @relation("DirectConversationSecond")
   sentMessages                Message[]            @relation("MessageSender")
   messageUserStates           MessageUserState[]
+  mediaAssets                 MediaAsset[]         @relation("MediaAssetOwner")
+  avatarMediaAsset            MediaAsset?          @relation("UserAvatar", fields: [avatarMediaAssetId], references: [id], onDelete: SetNull)
 
   @@index([status, deletedAt])
   @@map("users")
@@ -620,6 +640,7 @@ model RecordNote {
 model RecordMedia {
   id             String          @id @default(uuid()) @db.Uuid
   mediaId        String          @unique @map("media_id") @db.VarChar(32)
+  mediaAssetId   String?         @unique @map("media_asset_id") @db.Uuid
   recordId       String          @map("record_id") @db.Uuid
   uploaderUserId String          @map("uploader_user_id") @db.Uuid
   mediaType      RecordMediaType @map("media_type")
@@ -635,11 +656,45 @@ model RecordMedia {
 
   record         Record           @relation(fields: [recordId], references: [id], onDelete: Cascade)
   uploader       User             @relation("RecordMediaUploader", fields: [uploaderUserId], references: [id], onDelete: Restrict)
+  mediaAsset     MediaAsset?      @relation("RecordMediaAsset", fields: [mediaAssetId], references: [id], onDelete: SetNull)
   communityMedia CommunityMedia[]
 
   @@index([recordId, sort, deletedAt])
   @@index([uploaderUserId, deletedAt])
   @@map("record_media")
+}
+
+model MediaAsset {
+  id                String       @id @default(uuid()) @db.Uuid
+  mediaId           String       @unique @map("media_id") @db.VarChar(32)
+  ownerUserId       String       @map("owner_user_id") @db.Uuid
+  purpose           MediaPurpose
+  targetId          String?      @map("target_id") @db.VarChar(64)
+  status            MediaStatus  @default(PENDING)
+  objectKey         String       @unique @map("object_key") @db.VarChar(1024)
+  thumbnailKey      String?      @map("thumbnail_key") @db.VarChar(1024)
+  requestedMimeType String       @map("requested_mime_type") @db.VarChar(255)
+  expectedSize      Int          @map("expected_size")
+  mimeType          String?      @map("mime_type") @db.VarChar(255)
+  size              Int?
+  width             Int?
+  height            Int?
+  hash              String?      @db.VarChar(128)
+  expiresAt         DateTime     @map("expires_at") @db.Timestamptz(6)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  owner          User            @relation("MediaAssetOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  avatarForUser  User?           @relation("UserAvatar")
+  recordMedia    RecordMedia?    @relation("RecordMediaAsset")
+  communityMedia CommunityMedia? @relation("CommunityMediaAsset")
+  messages       Message[]
+
+  @@index([ownerUserId, purpose, status, deletedAt])
+  @@index([purpose, targetId, status, deletedAt])
+  @@index([status, expiresAt])
+  @@map("media_assets")
 }
 
 model TicketStub {
@@ -825,6 +880,7 @@ model CommunityPost {
 model CommunityMedia {
   id                  String          @id @default(uuid()) @db.Uuid
   mediaId             String          @unique @map("media_id") @db.VarChar(32)
+  mediaAssetId        String?         @unique @map("media_asset_id") @db.Uuid
   postId              String          @map("post_id") @db.Uuid
   mediaType           RecordMediaType @map("media_type")
   sourceRecordMediaId String?         @map("source_record_media_id") @db.Uuid
@@ -841,6 +897,7 @@ model CommunityMedia {
 
   post              CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
   sourceRecordMedia RecordMedia?  @relation(fields: [sourceRecordMediaId], references: [id], onDelete: SetNull)
+  mediaAsset        MediaAsset?   @relation("CommunityMediaAsset", fields: [mediaAssetId], references: [id], onDelete: SetNull)
 
   @@index([postId, sort, deletedAt])
   @@index([sourceRecordMediaId])
@@ -1002,6 +1059,7 @@ model Message {
   messageId        String        @unique @map("message_id") @db.VarChar(32)
   conversationId   String        @map("conversation_id") @db.Uuid
   senderUserId     String?       @map("sender_user_id") @db.Uuid
+  mediaAssetId     String?       @map("media_asset_id") @db.Uuid
   type             MessageType
   textContent      String?       @map("text_content") @db.VarChar(2000)
   payloadJson      Json?         @map("payload_json")
@@ -1013,12 +1071,14 @@ model Message {
 
   conversation Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender       User?              @relation("MessageSender", fields: [senderUserId], references: [id], onDelete: SetNull)
+  mediaAsset   MediaAsset?        @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
   replyTo      Message?           @relation("MessageReplies", fields: [replyToMessageId], references: [id], onDelete: SetNull)
   replies      Message[]          @relation("MessageReplies")
   userStates   MessageUserState[]
 
   @@index([conversationId, createdAt, id])
   @@index([senderUserId, createdAt])
+  @@index([mediaAssetId])
   @@index([replyToMessageId])
   @@map("messages")
 }

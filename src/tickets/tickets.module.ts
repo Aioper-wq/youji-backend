@@ -9,7 +9,11 @@ import { TicketFolderController, TicketsController } from './tickets.controller'
 import { TicketsService } from './tickets.service';
 
 @Module({
-  imports: [forwardRef(() => FamiliesModule), UsersModule, JwtModule.register({})],
+  imports: [
+    forwardRef(() => FamiliesModule),
+    forwardRef(() => UsersModule),
+    JwtModule.register({}),
+  ],
   controllers: [TicketsController, TicketFolderController],
   providers: [TicketsService, TicketRepository, AccessTokenGuard],
   exports: [TicketsService, TicketRepository],

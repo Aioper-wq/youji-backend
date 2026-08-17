@@ -9,7 +9,7 @@ import { FamiliesService } from './families.service';
 import { FamilyRepository } from './repositories/family.repository';
 
 @Module({
-  imports: [UsersModule, forwardRef(() => ChatModule), JwtModule.register({})],
+  imports: [forwardRef(() => UsersModule), forwardRef(() => ChatModule), JwtModule.register({})],
   controllers: [FamiliesController],
   providers: [FamiliesService, FamilyRepository, AccessTokenGuard],
   exports: [FamiliesService, FamilyRepository],

@@ -128,7 +128,6 @@ export class CompletionService {
         });
         this.assertCompletionPrerequisites(lockedTrip);
         const answers = this.validateAndNormalizeAnswers(lockedTrip, dto);
-        this.assertMediaObjectKeys(dto);
         const place = lockedTrip.task.place;
         if (!place) {
           throw new ConflictException('当前任务未关联有效探索地点，不能完成');
@@ -166,24 +165,6 @@ export class CompletionService {
                     create: dto.notes.map((note) => ({
                       authorUserId: userId,
                       content: note.content.trim(),
-                    })),
-                  },
-                }
-              : {}),
-            ...(dto.media?.length
-              ? {
-                  media: {
-                    create: dto.media.map((media) => ({
-                      mediaId: generatePublicId('media'),
-                      uploaderUserId: userId,
-                      mediaType: media.media_type,
-                      objectKey: media.object_key.trim(),
-                      thumbnailKey: media.thumbnail_key?.trim() || null,
-                      width: media.width,
-                      height: media.height,
-                      size: media.size,
-                      mimeType: media.mime_type?.trim() || null,
-                      sort: media.sort,
                     })),
                   },
                 }
@@ -371,34 +352,6 @@ export class CompletionService {
       ];
     });
     return normalized;
-  }
-
-  private assertMediaObjectKeys(dto: CompleteTripDto): void {
-    const sorts = new Set<number>();
-    for (const media of dto.media ?? []) {
-      if (sorts.has(media.sort)) {
-        throw new ConflictException('媒体排序值不能重复');
-      }
-      sorts.add(media.sort);
-      this.assertObjectKey(media.object_key, 'object_key');
-      if (media.thumbnail_key) {
-        this.assertObjectKey(media.thumbnail_key, 'thumbnail_key');
-      }
-    }
-  }
-
-  private assertObjectKey(value: string, field: string): void {
-    const key = value.trim();
-    if (
-      !key ||
-      key.startsWith('/') ||
-      key.startsWith('~') ||
-      key.includes('\\') ||
-      key.includes('..') ||
-      /^[a-z][a-z0-9+.-]*:/i.test(key)
-    ) {
-      throw new ConflictException(`${field} 必须是安全的 COS object_key，不能使用本机路径或 URL`);
-    }
   }
 
   private async refreshTicketFolder(tx: TransactionClient, userId: string) {

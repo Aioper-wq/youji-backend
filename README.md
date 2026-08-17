@@ -1,6 +1,6 @@
 # 游记 API
 
-湖北省逐鹿科技有限公司「游记」的后端服务。产品定位为“探索 · 记录 · 成就”。当前已完成身份账户、探索发现、完成探索成就闭环，以及第四阶段 Community Social Foundation。
+湖北省逐鹿科技有限公司「游记」的后端服务。产品定位为“探索 · 记录 · 成就”。当前已完成身份账户、探索发现、完成探索成就闭环、社区社交、聊天实时通信及第六阶段 Media & Tencent COS Foundation。
 
 当前已实现：
 
@@ -17,18 +17,68 @@
 - Favorite：Task、Place、Series、CommunityPost 的通用收藏基础
 - Profile：仅返回安全公开资料、关系状态、可见社区动态和基础成就统计
 - Chat：好友一对一私聊、家庭核心群聊、消息游标分页、本地隐藏、撤回、未读数和 Socket.IO 实时事件
+- Media：私有 COS 原图、服务端对象键、限时签名 URL、缩略图、图片元数据、聊天图片和头像
 
-当前未实现：Mall、Order、Payment、COS 真实上传、AI、通知推送、社区审核后台与推荐算法。Record 是私有本源数据；CommunityPost 始终是发布时创建的独立副本。
+当前未实现：Mall、Order、Payment、AI、通知推送、视频转码、社区审核后台与推荐算法。Record 是私有本源数据；CommunityPost 始终是发布时创建的独立副本。
 
 ## 完成探索闭环
 
 `POST /api/v1/trips/:id/complete` 仅允许 `IN_PROGRESS` 行程完成。服务端在一个 PostgreSQL 事务中校验权限、探索者、任务、地点和必答题，并创建 Record、答案/手记/媒体元数据、TicketStub、票根夹、系列进度、徽章和 COMPLETE 事件。`trip_task_id`、`record_id`、`ticket_number` 等关键约束确保重复请求不会重复生成核心数据。
 
-媒体字段只接受 COS 兼容的 `object_key` 元数据；不接受本机绝对路径、URL、二进制数据，也不会接入 COS SDK。
+完成探索后，图片通过 Media API 申请上传、校验完成，再以 `media_id` 关联到 Record。数据库只保存对象键和元数据，原图二进制始终保存在私有 COS Bucket。
+
+## Media 与腾讯云 COS
+
+所有媒体对象默认存放于私有 Bucket。应用不会将 `SecretId`、`SecretKey`、临时签名、原图二进制或永久公开 URL 写入 PostgreSQL、日志或 Git。
+
+### 必填环境变量
+
+在本机 `.env` 或服务器环境中填写以下变量，示例值仅存在于 `.env.example`：
+
+```text
+TENCENT_CLOUD_SECRET_ID=
+TENCENT_CLOUD_SECRET_KEY=
+COS_REGION=
+COS_PRIVATE_BUCKET=
+COS_SIGNED_URL_EXPIRES=600
+COS_UPLOAD_INTENT_EXPIRES=900
+MEDIA_IMAGE_MAX_BYTES=20971520
+```
+
+普通接口与单元测试不要求 COS 凭据；调用媒体上传、完成或签名读取接口时，缺少配置会明确返回服务不可用。
+
+### 安全上传流程
+
+```text
+App -> POST /api/v1/media/upload-intent
+    -> 服务端鉴权、验证 target_id / MIME / 文件大小，生成 object_key 和限时 PUT 签名
+App -> 使用签名直接 PUT 到私有 COS
+App -> POST /api/v1/media/:id/complete
+    -> 服务端 HEAD + 下载验证大小、Content-Type、图片 magic bytes 与尺寸
+    -> 服务端生成缩略图并将 MediaAsset 标为 READY
+App -> 以 media_id 关联 Record、头像或 IMAGE 消息
+```
+
+`POST /api/v1/media/upload-intent` 仅接受 `image/jpeg`、`image/png`、`image/webp`，默认最大 20 MB。服务端生成 `record/`、`chat/`、`avatar/` 对象键，客户端不能指定 Bucket、对象键或覆盖其他用户对象。`COMMUNITY` 对象键只允许服务端在发布 Record 时生成。
+
+主要 Media API：
+
+- `POST /api/v1/media/upload-intent`：申请限时 COS PUT 签名
+- `POST /api/v1/media/:id/complete`：校验 COS 对象、读取真实元数据并生成缩略图
+- `GET /api/v1/media/:id/url?variant=original|thumbnail`：再次鉴权后生成短期 GET 签名 URL
+- `DELETE /api/v1/media/:id`：仅删除未被 Record、Community、Message、Avatar 引用的本人媒体
+- `GET /api/v1/records/:id/media`：获取有权限 Record 的短期原图与缩略图 URL
+- `POST /api/v1/records/:id/media/:mediaId`：关联已完成的本人 Record 图片
+
+未完成的 `PENDING` 上传意图在过期后可由 `MediaService.cleanupExpiredPending()` 删除 COS 孤儿对象并标记删除。生产环境应将该方法接入 BullMQ 定时任务；本阶段没有启用独立定时队列。
+
+### 社区图片隔离
+
+发布带图片的 Record 时，原图 `record/...` 会从私有 COS 下载、复制为独立 `community/...` 对象、压缩为 JPEG、剥离 EXIF、生成缩略图，并强制添加右下角 `游记 · ID <公开 user_id>` 水印。绝不覆盖 Record 原图。媒体处理失败只会将 CommunityPost 隐藏，不影响 Record、Ticket 或原始图片；删除社区帖子只标记/清理社区副本，绝不删除源 RecordMedia。
 
 ## 社区与隐私边界
 
-`POST /api/v1/community/posts` 可以将当前用户有权限访问的 Record、Ticket，或其本人已获得的 Badge、已发布 Series 创建为 CommunityPost。服务端在发布时保存必要快照；Record 来源媒体会生成新的 `community/<post_id>/<media_id>` 对象键与独立 CommunityMedia 行，并强制 `watermark_required=true`。当前没有 COS 复制实现，以上对象键是待上传工作流使用的结构化元数据。
+`POST /api/v1/community/posts` 可以将当前用户有权限访问的 Record、Ticket，或其本人已获得的 Badge、已发布 Series 创建为 CommunityPost。Record 来源媒体会由服务端创建不同的 `community/...` COS 对象与独立 CommunityMedia 行，并强制 `watermark_required=true`；客户端不能提交社区对象键或伪造媒体元数据。
 
 社区读取、个人主页动态、点赞、评论和收藏均由后端验证 `PUBLIC`、`FRIENDS`、`PRIVATE` 以及双向拉黑关系。社区 API 不返回家庭 Record、私有 RecordMedia、手机号、邮箱、密码散列或登录令牌。删除 CommunityPost 只会软删除该帖及其 CommunityMedia，不会删除或修改 Record、Ticket、Badge。
 
@@ -44,7 +94,7 @@
 
 ## Chat 与实时通信
 
-聊天数据以 PostgreSQL 为本源。Redis 继续用于登录会话等辅助能力，不承载聊天历史。V1 只支持已接受好友的 `DIRECT` 私聊及当前家庭的唯一 `FAMILY` 群聊；不支持陌生人私聊、自由建群、语音视频、Push 或真实 COS 上传。
+聊天数据以 PostgreSQL 为本源。Redis 继续用于登录会话等辅助能力，不承载聊天历史。V1 只支持已接受好友的 `DIRECT` 私聊及当前家庭的唯一 `FAMILY` 群聊；不支持陌生人私聊、自由建群、语音视频或 Push。
 
 ### HTTP API
 
@@ -59,7 +109,7 @@
 - `DELETE /api/v1/messages/:id`：仅隐藏当前用户本地副本
 - `POST /api/v1/messages/:id/recall`：发送者两分钟内撤回自己的非系统消息
 
-`TEXT` 只接受非空纯文本，最长 2000 字符，拒绝 HTML 标签。`IMAGE` 只记录安全的 `object_key` 和尺寸等元数据，不上传文件。`TASK_CARD`、`RECORD_CARD`、`TICKET_CARD`、`BADGE_CARD`、`SERIES_CARD` 只接收 `type + target_id`，服务端验证源数据权限并保存发送时快照。聊天卡片不会授予接收者访问 Record 等私有源数据的权限。
+`TEXT` 只接受非空纯文本，最长 2000 字符，拒绝 HTML 标签。`IMAGE` 只接收已完成且属于发送者、目标会话匹配的 `media_id`，服务端构建消息快照；接收方仍需通过 `GET /api/v1/media/:id/url` 重新验证 ConversationMember 权限后才能获得短期图片 URL。`TASK_CARD`、`RECORD_CARD`、`TICKET_CARD`、`BADGE_CARD`、`SERIES_CARD` 只接收 `type + target_id`，服务端验证源数据权限并保存发送时快照。聊天卡片不会授予接收者访问 Record 等私有源数据的权限。
 
 `SYSTEM` 只能由服务端创建。家庭成员加入、移除和家庭行程创建、改期、延期、取消、开始、完成后，会在核心业务完成后尽力写入系统消息；聊天写入失败不会回滚家庭、行程、Record 或 Ticket 事务。
 
@@ -138,6 +188,14 @@ npm run lint
 npm run format:check
 npm test
 ```
+
+COS 凭据已配置的开发环境还应执行真实存储桶验收：
+
+```bash
+npm run test:integration:cos
+```
+
+该脚本使用一次限时 PUT 签名上传临时 PNG，验证 HEAD、签名 GET 和下载内容后立即删除 `temp/integration/` 对象。它不会输出密钥、签名 URL 或对象内容。
 
 ## Prisma migration
 
@@ -233,4 +291,4 @@ docker compose logs -f api
 
 镜像启动命令会运行 `prisma migrate deploy`。发布前应备份生产数据库，并确认迁移已在预发布环境验证。SSH 私钥只保存在本地开发机或服务器安全凭据系统中，不保存于项目目录。
 
-> 用户媒体的长期存储后续接入腾讯云 COS，不写入 PostgreSQL 或服务器本地磁盘。
+> 用户媒体存储于腾讯云私有 COS，不写入 PostgreSQL 或服务器本地磁盘。生产 Bucket 保持私有读；所有客户端读取均通过服务端权限校验后生成限时签名 URL。

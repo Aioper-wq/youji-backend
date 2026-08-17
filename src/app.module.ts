@@ -13,6 +13,7 @@ import { ExplorersModule } from './explorers/explorers.module';
 import { FavoritesModule } from './favorites/favorites.module';
 import { FamiliesModule } from './families/families.module';
 import { FriendsModule } from './friends/friends.module';
+import { MediaModule } from './media/media.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { PlacesModule } from './places/places.module';
 import { ProfilesModule } from './profiles/profiles.module';
@@ -64,6 +65,7 @@ import { TicketsModule } from './tickets/tickets.module';
     FavoritesModule,
     ProfilesModule,
     ChatModule,
+    MediaModule,
   ],
   controllers: [AppController],
 })

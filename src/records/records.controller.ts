@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Patch, Query, Body, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 
 import { AccessTokenGuard } from '../auth/guards/access-token.guard';
@@ -6,6 +6,8 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { ListRecordsQueryDto } from './dto/list-records-query.dto';
 import { UpdateRecordDto } from './dto/update-record.dto';
+import { AttachRecordMediaDto } from '../media/dto/create-upload-intent.dto';
+import { MediaService } from '../media/media.service';
 import { RecordsService, type RecordResponse } from './records.service';
 
 @UseGuards(AccessTokenGuard)
@@ -13,7 +15,10 @@ import { RecordsService, type RecordResponse } from './records.service';
 @ApiBearerAuth()
 @Controller('records')
 export class RecordsController {
-  constructor(private readonly recordsService: RecordsService) {}
+  constructor(
+    private readonly recordsService: RecordsService,
+    private readonly mediaService: MediaService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: '查询当前用户可访问的私有探索记录' })
@@ -32,6 +37,23 @@ export class RecordsController {
     @Param('id') recordId: string,
   ): Promise<RecordResponse> {
     return this.recordsService.getRecord(user.id, recordId);
+  }
+
+  @Get(':id/media')
+  @ApiOperation({ summary: '读取有权访问的记录媒体及其短期签名 URL' })
+  getRecordMedia(@CurrentUser() user: AuthenticatedUser, @Param('id') recordId: string) {
+    return this.mediaService.listRecordMedia(user.id, recordId);
+  }
+
+  @Post(':id/media/:mediaId')
+  @ApiOperation({ summary: '将已完成的本人 RECORD 媒体关联到探索记录' })
+  attachRecordMedia(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') recordId: string,
+    @Param('mediaId') mediaId: string,
+    @Body() dto: AttachRecordMediaDto,
+  ) {
+    return this.mediaService.attachRecordMedia(user.id, recordId, mediaId, dto);
   }
 
   @Patch(':id')

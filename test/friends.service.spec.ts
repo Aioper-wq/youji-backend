@@ -15,6 +15,7 @@ const user = (id: string, userId: string): User => ({
   email: null,
   passwordHash: '$argon2id$test',
   avatar: null,
+  avatarMediaAssetId: null,
   nickname: userId,
   signature: null,
   status: UserStatus.ACTIVE,

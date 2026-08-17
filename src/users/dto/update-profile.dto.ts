@@ -3,12 +3,15 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class UpdateProfileDto {
-  @ApiPropertyOptional({ example: 'https://cdn.example.com/avatar.png' })
+  @ApiPropertyOptional({
+    example: 'media_A1B2C3D4E5F6',
+    description: '已完成的本人 AVATAR 媒体 ID',
+  })
   @IsOptional()
   @IsString()
-  @MaxLength(2048)
+  @MaxLength(32)
   @Transform(({ value }: { value: string }) => value.trim())
-  avatar?: string;
+  avatar_media_id?: string;
 
   @ApiPropertyOptional({ example: '小鹿' })
   @IsOptional()

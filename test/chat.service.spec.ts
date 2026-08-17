@@ -24,6 +24,7 @@ import type {
 import type { FamiliesService } from '../src/families/families.service';
 import type { FamilyRepository } from '../src/families/repositories/family.repository';
 import type { FriendsService } from '../src/friends/friends.service';
+import type { MediaService } from '../src/media/media.service';
 import type { RecordRepository } from '../src/records/repositories/record.repository';
 import type { RecordsService } from '../src/records/records.service';
 import type { TaskRepository } from '../src/tasks/repositories/task.repository';
@@ -49,6 +50,7 @@ const activeUser = (id: string, userId: string) => ({
   phone: null,
   email: null,
   passwordHash: '$argon2id$test',
+  avatarMediaAssetId: null,
   signature: null,
   status: UserStatus.ACTIVE,
   role: UserRole.USER,
@@ -165,6 +167,7 @@ describe('ChatService', () => {
   const ticketsService = { getTicket: jest.fn() } as unknown as TicketsService;
   const ticketRepository = { findActiveByTicketId: jest.fn() } as unknown as TicketRepository;
   const taskRepository = { findPublishedByTaskId: jest.fn() } as unknown as TaskRepository;
+  const mediaService = { buildChatImagePayload: jest.fn() } as unknown as MediaService;
   const realtimeEvents = { publish: jest.fn() } as unknown as ChatRealtimeEventsService;
   let service: ChatService;
   let warnSpy: jest.SpyInstance;
@@ -183,6 +186,7 @@ describe('ChatService', () => {
       ticketsService,
       ticketRepository,
       taskRepository,
+      mediaService,
       realtimeEvents,
     );
     jest.mocked(chatRepository.findLastVisibleMessage).mockResolvedValue(null);
@@ -243,6 +247,40 @@ describe('ChatService', () => {
     expect(realtimeEvents.publish).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'message:new', conversation_id: conversationPublicId }),
     );
+  });
+
+  it('stores IMAGE messages from a ready CHAT media id instead of a client object key', async () => {
+    jest.mocked(chatRepository.findConversationByConversationId).mockResolvedValue(conversation());
+    jest.mocked(mediaService.buildChatImagePayload).mockResolvedValue({
+      mediaAssetId: '6e384cb5-8018-446d-9baa-1c2031d714b2',
+      payload: {
+        target_type: 'IMAGE',
+        media_id: 'media_1234567890ABCDEF',
+        snapshot_at: new Date().toISOString(),
+      },
+    });
+    jest
+      .mocked(chatRepository.createMessage)
+      .mockResolvedValue(message({ type: MessageType.IMAGE, textContent: null }));
+
+    await service.sendMessage(userAId, conversationPublicId, {
+      type: MessageType.IMAGE,
+      media_id: 'media_1234567890ABCDEF',
+    });
+
+    expect(mediaService.buildChatImagePayload).toHaveBeenCalledWith(
+      userAId,
+      conversationPublicId,
+      'media_1234567890ABCDEF',
+    );
+    expect(chatRepository.createMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: MessageType.IMAGE,
+        mediaAssetId: '6e384cb5-8018-446d-9baa-1c2031d714b2',
+      }),
+    );
+    const imageMessageInput = jest.mocked(chatRepository.createMessage).mock.calls[0]?.[0];
+    expect(imageMessageInput?.payloadJson).toMatchObject({ media_id: 'media_1234567890ABCDEF' });
   });
 
   it('rejects HTML, client-forged SYSTEM messages, and blocked direct sends', async () => {

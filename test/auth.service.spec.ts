@@ -14,6 +14,7 @@ const createUser = (overrides: Partial<User> = {}): User => ({
   email: null,
   passwordHash: '$argon2id$test',
   avatar: null,
+  avatarMediaAssetId: null,
   nickname: '探索者8000',
   signature: null,
   status: UserStatus.ACTIVE,

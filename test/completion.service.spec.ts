@@ -147,13 +147,6 @@ describe('CompletionService', () => {
       summary: '完成探索',
       answers: [{ task_question_id: questionId, answer_text: '越王勾践剑' }],
       notes: [{ content: '认真观察了青铜器。' }],
-      media: [
-        {
-          media_type: 'IMAGE' as const,
-          object_key: 'records/2026/08/bronze.jpg',
-          sort: 0,
-        },
-      ],
     });
 
     expect(tx.record.create).toHaveBeenCalledTimes(1);
@@ -204,16 +197,6 @@ describe('CompletionService', () => {
       ticket: { ticket_id: 'ticket_1234567890ABCDEF' },
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
-    expect(tx.record.create).not.toHaveBeenCalled();
-  });
-
-  it('rejects media metadata that contains a local absolute path', async () => {
-    await expect(
-      service.completeTrip(userId, 'trip_1234567890ABCDEF1234', {
-        answers: [{ task_question_id: questionId, answer_text: '完成' }],
-        media: [{ media_type: 'IMAGE', object_key: '/Users/test/secret.jpg', sort: 0 }],
-      }),
-    ).rejects.toBeInstanceOf(ConflictException);
     expect(tx.record.create).not.toHaveBeenCalled();
   });
 });
