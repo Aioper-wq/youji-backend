@@ -5,12 +5,16 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AchievementsModule } from './achievements/achievements.module';
 import { AuthModule } from './auth/auth.module';
+import { CommunityModule } from './community/community.module';
 import { RequestContextMiddleware } from './common/logger/request-context.middleware';
 import { envValidationSchema } from './config/env.validation';
 import { ExplorersModule } from './explorers/explorers.module';
+import { FavoritesModule } from './favorites/favorites.module';
 import { FamiliesModule } from './families/families.module';
+import { FriendsModule } from './friends/friends.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { PlacesModule } from './places/places.module';
+import { ProfilesModule } from './profiles/profiles.module';
 import { RedisModule } from './redis/redis.module';
 import { RecordsModule } from './records/records.module';
 import { SeriesModule } from './series/series.module';
@@ -54,6 +58,10 @@ import { TicketsModule } from './tickets/tickets.module';
     RecordsModule,
     TicketsModule,
     AchievementsModule,
+    FriendsModule,
+    CommunityModule,
+    FavoritesModule,
+    ProfilesModule,
   ],
   controllers: [AppController],
 })

@@ -1,6 +1,6 @@
 # 游记 API
 
-湖北省逐鹿科技有限公司「游记」的后端服务。产品定位为“探索 · 记录 · 成就”。当前已完成身份账户、探索发现与“完成探索 → 记录 → 票根 → 成就”的第三阶段闭环。
+湖北省逐鹿科技有限公司「游记」的后端服务。产品定位为“探索 · 记录 · 成就”。当前已完成身份账户、探索发现、完成探索成就闭环，以及第四阶段 Community Social Foundation。
 
 当前已实现：
 
@@ -11,14 +11,35 @@
 - TicketStub、TicketFolder：结构化数字票根与按用户累计的票根夹等级
 - SeriesProgress：支持 `COUNT`、`UNIQUE_PLACE_COUNT`、`DESIGNATED_PLACE_LIST`、`CATEGORY_COUNT`
 - Badge、BadgeRule、UserBadge：服务端授予，内置幂等的基础官方徽章 Seed
+- CommunityPost、CommunityMedia：从 Record/Ticket/Badge/Series 生成独立社区副本，支持 `PUBLIC`、`FRIENDS`、`PRIVATE` 服务端可见性与社区媒体水印标记
+- FriendRequest、Friend、Block：单一规范化好友关系、好友申请、拉黑及其社区互动限制
+- CommunityLike、CommunityComment：点赞/取消点赞幂等，一级评论及一层回复、软删除
+- Favorite：Task、Place、Series、CommunityPost 的通用收藏基础
+- Profile：仅返回安全公开资料、关系状态、可见社区动态和基础成就统计
 
-当前未实现：Community、Friend、Chat、Mall、Order、Payment、COS 真实上传、AI、通知推送。Record 是私有本源数据；后续 Community 只能生成其独立副本。
+当前未实现：Chat、Mall、Order、Payment、COS 真实上传、AI、通知推送、社区审核后台与推荐算法。Record 是私有本源数据；CommunityPost 始终是发布时创建的独立副本。
 
 ## 完成探索闭环
 
 `POST /api/v1/trips/:id/complete` 仅允许 `IN_PROGRESS` 行程完成。服务端在一个 PostgreSQL 事务中校验权限、探索者、任务、地点和必答题，并创建 Record、答案/手记/媒体元数据、TicketStub、票根夹、系列进度、徽章和 COMPLETE 事件。`trip_task_id`、`record_id`、`ticket_number` 等关键约束确保重复请求不会重复生成核心数据。
 
 媒体字段只接受 COS 兼容的 `object_key` 元数据；不接受本机绝对路径、URL、二进制数据，也不会接入 COS SDK。
+
+## 社区与隐私边界
+
+`POST /api/v1/community/posts` 可以将当前用户有权限访问的 Record、Ticket，或其本人已获得的 Badge、已发布 Series 创建为 CommunityPost。服务端在发布时保存必要快照；Record 来源媒体会生成新的 `community/<post_id>/<media_id>` 对象键与独立 CommunityMedia 行，并强制 `watermark_required=true`。当前没有 COS 复制实现，以上对象键是待上传工作流使用的结构化元数据。
+
+社区读取、个人主页动态、点赞、评论和收藏均由后端验证 `PUBLIC`、`FRIENDS`、`PRIVATE` 以及双向拉黑关系。社区 API 不返回家庭 Record、私有 RecordMedia、手机号、邮箱、密码散列或登录令牌。删除 CommunityPost 只会软删除该帖及其 CommunityMedia，不会删除或修改 Record、Ticket、Badge。
+
+主要社区接口：
+
+- `POST` / `GET` / `PATCH` / `DELETE` `/api/v1/community/posts`
+- `POST` / `DELETE` `/api/v1/community/posts/:id/like`
+- `POST` / `GET` `/api/v1/community/posts/:id/comments`，`DELETE /api/v1/community/comments/:id`
+- `POST` / `GET` `/api/v1/friends/requests`，接受、拒绝、好友列表及删除好友
+- `POST` / `DELETE` `/api/v1/blocks/:userId`
+- `POST` / `DELETE` / `GET` `/api/v1/favorites`
+- `GET /api/v1/users/:userId/profile` 与 `GET /api/v1/users/:userId/posts`
 
 ## 开发与部署方式
 

@@ -15,5 +15,6 @@ import { SeriesRepository } from './repositories/series.repository';
   imports: [PlacesModule, TasksModule, UsersModule, AchievementsModule, JwtModule.register({})],
   controllers: [SeriesController],
   providers: [SeriesService, SeriesRepository, AccessTokenGuard, AdminGuard],
+  exports: [SeriesRepository],
 })
 export class SeriesModule {}
